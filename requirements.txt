@@ -5,3 +5,8 @@ networkx
 pytest
 matplotlib
 # Python's built-in ast module is used for parsing, no external parser needed 
+# Add SAST tools
+bandit
+
+# Optional for better graphviz layout
+# pygraphviz 
