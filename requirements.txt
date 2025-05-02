@@ -1,0 +1,7 @@
+# Python dependencies will be listed here 
+# tree-sitter and tree-sitter-python removed due to compatibility issues
+tree-sitter-javascript
+networkx
+pytest
+matplotlib
+# Python's built-in ast module is used for parsing, no external parser needed 
