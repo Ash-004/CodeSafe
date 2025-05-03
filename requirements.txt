@@ -4,9 +4,11 @@ tree-sitter-javascript
 networkx
 pytest
 matplotlib
+toml # For parsing pyproject.toml
 # Python's built-in ast module is used for parsing, no external parser needed 
 # Add SAST tools
 bandit
+semgrep
 
 # Optional for better graphviz layout
 # pygraphviz 
