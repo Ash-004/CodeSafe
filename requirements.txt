@@ -1,14 +1,39 @@
-# Python dependencies will be listed here 
-# tree-sitter and tree-sitter-python removed due to compatibility issues
-tree-sitter-javascript
-networkx
-pytest
-matplotlib
-toml # For parsing pyproject.toml
-# Python's built-in ast module is used for parsing, no external parser needed 
-# Add SAST tools
-bandit
-semgrep
+# Core CLI and Utilities
+click
+requests
+toml # For parsing pyproject.toml and potentially other config files
 
-# Optional for better graphviz layout
-# pygraphviz 
+# SAST Tools
+bandit
+semgrep==1.68.0
+
+# Note: tree-sitter packages are installed separately in the Dockerfile
+# to ensure correct module naming/importing
+
+# Potentially needed for graph generation/visualization
+networkx==3.1
+matplotlib
+# pygraphviz # Removed as pyvis is used and doesn't require it
+
+# Testing
+pytest
+networkx>=3.0 # Ensure version 3+ for potential GML compatibility
+
+# Optional
+# GitPython # Optional, if we want to replace git subprocess calls later 
+
+# Add visualization libraries
+pyvis
+
+# Add any other dependencies below 
+tree-sitter-languages==1.10.2
+PyYAML==6.0.1
+psutil==5.9.8
+beautifulsoup4==4.12.3 # Added by Enricher for potential HTML parsing
+google-generativeai>=0.4.0 # Added for Gemini API access 
+
+# Tree-sitter and language bindings (ensure installed together)
+tree-sitter==0.21.0
+# tree-sitter-python # Provided by tree-sitter-languages
+# tree-sitter-javascript # Provided by tree-sitter-languages
+# tree-sitter-languages==1.10.2 # Already installed earlier, assuming it's sufficient 

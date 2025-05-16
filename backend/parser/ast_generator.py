@@ -2,8 +2,11 @@ import os
 import logging
 from typing import Dict, Any, Optional
 from tree_sitter import Parser, Language
-import tree_sitter_python as tspython
-import tree_sitter_javascript as tsjavascript 
+
+# Use tree_sitter_languages to load grammars
+from tree_sitter_languages import get_language
+# import tree_sitter_python as tspython # No longer needed
+# import tree_sitter_javascript as tsjavascript # No longer needed
 
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -18,35 +21,46 @@ class ASTGenerator:
             cls._instance = super(ASTGenerator, cls).__new__(cls)
         return cls._instance
     
-    def __init__(self):        
-
+    def __init__(self):
         if self._initialized:
             return
         
-        try:
-            self.python_language = Language(tspython.language())
-            self.python_parser = Parser(self.python_language)
-            logging.info("Python parser initialized successfully.")
-        except Exception as e:
-            logging.error(f"Failed to initialize Python parser: {e}")
-            raise RuntimeError(f"Failed to initialize Python parser: {e}")
-            
-        try:
-            self.javascript_language = Language(tsjavascript.language()) 
-            self.javascript_parser = Parser(self.javascript_language)
-            logging.info("JavaScript parser initialized successfully.")
-        except Exception as e:
-            logging.error(f"Failed to initialize JavaScript parser: {e}")
-            try:
-                import tree_sitter_javascript
-            except ImportError:
-                logging.error("Missing package: pip install tree-sitter-javascript")
-            raise RuntimeError(f"Failed to initialize JavaScript parser: {e}")
+        self.python_parser = None
+        self.python_language = None
+        self.javascript_parser = None
+        self.javascript_language = None
 
-        
+        # Initialize Python parser using tree_sitter_languages
+        try:
+            self.python_language = get_language('python')
+            self.python_parser = Parser()
+            self.python_parser.set_language(self.python_language)
+            logging.info("Python parser initialized successfully via tree-sitter-languages.")
+        except Exception as e:
+            logging.error(f"Failed to initialize Python parser via tree-sitter-languages: {e}", exc_info=True)
+            self.python_parser = None
+            self.python_language = None
+            raise RuntimeError(f"Failed to initialize Python parser: {e}") from e 
+            
+        # Initialize JavaScript parser using tree_sitter_languages
+        try:
+            self.javascript_language = get_language('javascript')
+            self.javascript_parser = Parser()
+            self.javascript_parser.set_language(self.javascript_language)
+            logging.info("JavaScript parser initialized successfully via tree-sitter-languages.")
+        except Exception as e:
+            logging.error(f"Failed to initialize JavaScript parser via tree-sitter-languages: {e}", exc_info=True)
+            self.javascript_parser = None
+            self.javascript_language = None
+            # JS might be optional, allow failure
+
         self._initialized = True
-        
-        logging.info("ASTGenerator initialized successfully (Python & JS)")
+        if self.python_parser:
+             logging.info("ASTGenerator initialized successfully (Python enabled).")
+        else:
+             logging.warning("ASTGenerator initialized WITHOUT Python support.")
+
+
     def parse_file(self, file_path: str) -> Optional[Dict[str, Any]]:
         """Parse a Python or JavaScript file and return its AST."""
         if not os.path.exists(file_path):

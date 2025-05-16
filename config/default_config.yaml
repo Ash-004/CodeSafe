@@ -1,0 +1,49 @@
+# Default Configuration for CodeSafe ScanManager
+
+# General settings
+scanner_timeout_seconds: 300 # Max time (seconds) each external scanner process can run
+
+# File system exclusions
+excluded_dirs:
+  - .git
+  - node_modules
+  - venv
+  - .venv
+  - __pycache__
+  - .pytest_cache
+  - build
+  - dist
+  - tests # Exclude test directories by default
+  - test
+excluded_files: # Glob patterns for filenames to exclude
+  - '*.min.js' # Example: exclude minified JS
+  # - 'generated_*.py'
+supported_extensions:
+  - .py
+  - .js
+  - .jsx
+  - .mjs
+  - .cjs
+  - .ts
+  - .tsx
+  # Add other extensions as needed, e.g., .java, .go, .rb
+
+# Feature Flags (Enable/disable major components)
+run_ast_parsing: false # Set to true if LLM analysis or patching is needed
+run_call_graph: false # Set to true if LLM analysis requires call graphs
+run_sca_scans: false # Enable Software Composition Analysis (Safety, NPM etc.)
+run_llm_analysis: false # Enable LLM-based vulnerability detection
+
+auto_generate_patches: false # Enable automatic patch generation (requires LLM/AST)
+auto_submit_fixes: false # Enable automatic PR submission for fixes (requires GitHub integration)
+
+# Component Specific Settings
+llm_model_path: null # Path to the LLM model (if run_llm_analysis is true)
+github_token: null # GitHub token for PR scanning/submission (Better to use ENV variable)
+
+# Output & Reporting
+deduplication_level: moderate # How to deduplicate findings: 'strict', 'moderate', 'loose'
+# enable_database: false # Flag to enable storing results in a database
+
+# Add other future configurations here
+# logging_level: INFO # Example: Control log verbosity 
