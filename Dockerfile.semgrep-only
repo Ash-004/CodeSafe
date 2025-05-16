@@ -1,0 +1,25 @@
+# Dockerfile.semgrep-only
+# Base image
+FROM python:3.11-slim
+
+# Install git (needed by Semgrep for some rules/features)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Semgrep
+RUN pip install --no-cache-dir semgrep
+
+# Create a directory for the target code
+WORKDIR /target
+
+# Copy the vulnerable app into the container
+COPY vulnerable-django-app .
+
+# Mark the directory as safe for git commands (just in case)
+RUN git config --global --add safe.directory /target
+
+# Command to run Semgrep with a broad ruleset and JSON output
+# Using p/auto covers many common Python issues, including security.
+# Scanning '.' because WORKDIR is /target where the code was copied.
+CMD ["semgrep", "scan", "--config", "p/auto", "--json", "."] 

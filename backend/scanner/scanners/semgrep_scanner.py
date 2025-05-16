@@ -116,6 +116,19 @@ class SemgrepScanner(StaticScanner):
             path = issue.get('path', 'N/A')
             start_line = issue.get('start', {}).get('line', 0)
             extra = issue.get('extra', {})
+
+            # --- Ensure absolute path --- 
+            # Semgrep paths in JSON are typically relative to the scan root.
+            # Since we run from /app, make the path absolute from there.
+            absolute_path = path
+            if not os.path.isabs(path):
+                 absolute_path = os.path.normpath(os.path.join('/app', path))
+                 logging.debug(f" Semgrep finding path '{path}' made absolute: {absolute_path}")
+            else:
+                 # It might already be absolute if Semgrep was given absolute targets
+                 absolute_path = os.path.normpath(path)
+            # --- End Ensure absolute path ---
+
             message = extra.get('message', 'N/A')
             metadata = extra.get('metadata', {})
             severity = metadata.get('impact', 'INFO').upper()
@@ -124,7 +137,7 @@ class SemgrepScanner(StaticScanner):
 
             vulnerabilities.append({
                 'scanner': 'semgrep',
-                'file': path,
+                'file': absolute_path,
                 'line': start_line,
                 'type': check_id,
                 'severity': severity,
@@ -178,10 +191,16 @@ class SemgrepScanner(StaticScanner):
                             start_line = max(0, line_index - 2)
                             end_line = min(len(line_content), line_index + 3)
                             context = '\n'.join(line_content[start_line:end_line])
-                            
+
+                            # Ensure absolute path (input file_path should be absolute)
+                            absolute_file_path = os.path.normpath(file_path)
+                            if not os.path.isabs(absolute_file_path):
+                                 logging.warning(f"Custom pattern found non-absolute path: {file_path}. Attempting to fix relative to /app.")
+                                 absolute_file_path = os.path.normpath(os.path.join('/app', file_path))
+
                             custom_findings.append({
                                 'scanner': 'semgrep-custom',
-                                'file': file_path,
+                                'file': absolute_file_path,
                                 'line': line_number,
                                 'type': pattern_info['name'],
                                 'severity': pattern_info['severity'],
