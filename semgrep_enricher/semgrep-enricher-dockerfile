@@ -1,0 +1,36 @@
+FROM python:3.11-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install networkx separately
+RUN pip install --no-cache-dir networkx
+
+# Install semgrep using the recommended method
+RUN pip install --no-cache-dir --timeout=600 semgrep==1.123.0
+
+# Set working directory
+WORKDIR /app
+
+# Copy scripts from the semgrep_enricher directory
+COPY semgrep_enricher/run_semgrep_scan.py /app/
+COPY semgrep_enricher/enrich_graph_with_semgrep.py /app/
+
+# Make scripts executable
+RUN chmod +x /app/run_semgrep_scan.py /app/enrich_graph_with_semgrep.py
+
+# Copy backend code if needed
+COPY backend /app/backend/
+
+# Create directories for code and output
+RUN mkdir -p /app/code /app/output
+
+# Define volume mount points
+VOLUME /app/code
+VOLUME /app/output
+
+# Run both scripts in sequence
+CMD ["sh", "-c", "python /app/run_semgrep_scan.py /app/code /app/output/semgrep_results.json && python /app/enrich_graph_with_semgrep.py"] 
