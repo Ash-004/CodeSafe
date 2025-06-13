@@ -235,4 +235,4 @@ Fix this IDOR vulnerability by:
 4. Implementing proper access control for all object operations
 
 Provide the complete fixed code that eliminates the IDOR risk while maintaining the original functionality.
-""" 
+"""

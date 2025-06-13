@@ -1,0 +1,469 @@
+{
+  "nodes": [
+    {
+      "id": "core.apps.CoreConfig",
+      "label": "CoreConfig",
+      "type": "class",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\apps.py",
+      "lineno": 4,
+      "source_code": "class CoreConfig(AppConfig):\n    name = 'core'"
+    },
+    {
+      "id": "core.models.Guestbook",
+      "label": "Guestbook",
+      "type": "class",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\models.py",
+      "lineno": 3,
+      "source_code": "class Guestbook(models.Model):\n    first_name = models.CharField(max_length=100)\n    user_message = models.CharField(max_length = 300)\n    pub_date = models.DateField()"
+    },
+    {
+      "id": "core.migrations.0001_initial.Migration",
+      "label": "Migration",
+      "type": "class",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\migrations\\0001_initial.py",
+      "lineno": 6,
+      "source_code": "class Migration(migrations.Migration):\n\n    initial = True\n\n    dependencies = [\n    ]\n\n    operations = [\n        migrations.CreateModel(\n            name='Guestbook',\n            fields=[\n                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),\n                ('first_name', models.CharField(max_length=100)),\n                ('user_message', models.CharField(max_length=300)),\n            ],\n        ),\n    ]"
+    },
+    {
+      "id": "core.migrations.0002_guestbook_pub_date.Migration",
+      "label": "Migration",
+      "type": "class",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\migrations\\0002_guestbook_pub_date.py",
+      "lineno": 7,
+      "source_code": "class Migration(migrations.Migration):\n\n    dependencies = [\n        ('core', '0001_initial'),\n    ]\n\n    operations = [\n        migrations.AddField(\n            model_name='guestbook',\n            name='pub_date',\n            field=models.DateField(default=django.utils.timezone.now),\n            preserve_default=False,\n        ),\n    ]"
+    },
+    {
+      "id": "manage.main",
+      "label": "main",
+      "type": "function",
+      "group": 2,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\manage.py",
+      "lineno": 7,
+      "source_code": "def main():\n    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'vda.settings')\n    try:\n        from django.core.management import execute_from_command_line\n    except ImportError as exc:\n        raise ImportError(\n            \"Couldn't import Django. Are you sure it's installed and \"\n            \"available on your PYTHONPATH environment variable? Did you \"\n            \"forget to activate a virtual environment?\"\n        ) from exc\n    execute_from_command_line(sys.argv)",
+      "complexity": 2
+    },
+    {
+      "id": "core.views.index",
+      "label": "index",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 15,
+      "source_code": "def index(request):\n    context = { \"navinfo\": config['DEFAULT']['Index'] }\n    return render(request, 'core/index.html', context)",
+      "complexity": 1
+    },
+    {
+      "id": "core.views.signup",
+      "label": "signup",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 19,
+      "source_code": "def signup(request):\n    if request.method == 'POST':\n        form = UserCreationForm(request.POST)\n        if form.is_valid():\n            form.save()\n            username = form.cleaned_data.get('username')\n            raw_password = form.cleaned_data.get('password1')\n            user = authenticate(username=username, password=raw_password)\n            login(request, user)\n            return redirect('/')\n    else:\n        form = UserCreationForm()\n    return render(request, 'registration/signup.html', {\"form\":form})",
+      "complexity": 3
+    },
+    {
+      "id": "core.views.profile",
+      "label": "profile",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 33,
+      "source_code": "def profile(request):\n    return render(request, 'user/profile.html', None)",
+      "complexity": 1
+    },
+    {
+      "id": "core.views.testconn",
+      "label": "testconn",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 36,
+      "source_code": "def testconn(request):\n    context = { \"navinfo\": config['DEFAULT']['CommandExec'] }\n    if request.method == 'POST':\n        webAddr = request.POST.get('serveraddr')\n        procOut = subprocess.check_output('powershell.exe Test-Connection ' + webAddr, shell=True)\n        context = { \n            \"stdout\": procOut.decode(),\n            \"navinfo\": config['DEFAULT']['CommandExec']\n        }\n        return render(request, 'utils/testconn.html', context)\n    return render(request, 'utils/testconn.html', context)",
+      "complexity": 2
+    },
+    {
+      "id": "core.views.changepass",
+      "label": "changepass",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 49,
+      "source_code": "def changepass(request):\n    context = { \"navinfo\": config['DEFAULT']['CSRF'] }\n    if request.method == 'POST':\n        password1 = request.POST.get('newpass1')\n        password2 = request.POST.get('newpass2')\n        if (password1 == password2):\n            context = { \"msg\": 'Your new password is ' + password1,\n                        \"navinfo\": config['DEFAULT']['CSRF']\n            }\n        else:\n            context = { \"msg\": 'Passwords did not match.',\n                        \"navinfo\": config['DEFAULT']['CSRF']\n             }\n        return render(request, 'user/changepass.html', context)\n    return render(request, 'user/changepass.html', context)",
+      "complexity": 3
+    },
+    {
+      "id": "core.views.filerunner",
+      "label": "filerunner",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 65,
+      "source_code": "def filerunner(request):\n    if request.method == 'GET':\n        file = request.GET.get('file')\n        if (file):\n            procOut = subprocess.check_output(['python', file], shell=True)\n            context = { \n                \"stdout\": procOut.decode(),\n                \"file1\": \"dt.py\",\n                \"file2\": \"version.py\",\n                \"file3\": \"fibonacci.py\",\n                \"navinfo\": config['DEFAULT']['FileInclusion']\n            }\n            return render(request, 'utils/filerunner.html', context)\n    context = {\n        \"file1\": \"dt.py\",\n        \"file2\": \"version.py\",\n        \"file3\": \"fibonacci.py\",\n        \"navinfo\": config['DEFAULT']['FileInclusion']\n    }\n    return render(request, 'utils/filerunner.html', context)",
+      "complexity": 3
+    },
+    {
+      "id": "core.views.userlookup",
+      "label": "userlookup",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 86,
+      "source_code": "def userlookup(request):\n    context = { \"navinfo\": config['DEFAULT']['SQLi'] }\n    if request.method == 'POST':\n        uname = request.POST.get('uname')\n        query = User.objects.raw('SELECT * from \"auth_user\" WHERE \"auth_user\".\"username\" = \"' + uname + '\"')\n        context = { \"stdout\": query,\n                    \"navinfo\": config['DEFAULT']['SQLi']\n        }\n        return render(request, 'utils/userlookup.html', context)\n    return render(request, 'utils/userlookup.html', context)",
+      "complexity": 2
+    },
+    {
+      "id": "core.views.guestbook",
+      "label": "guestbook",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "lineno": 97,
+      "source_code": "def guestbook(request):\n    \n    if request.method == 'POST':\n        uname = request.POST.get('uname')\n        umsg = request.POST.get('umsg')\n        gbook = Guestbook(first_name=uname, user_message=umsg, pub_date=timezone.now())\n        gbook.save()\n    posts = Guestbook.objects.all()\n    if posts:\n        context = { \"posts\": posts,\n                    \"navinfo\": config['DEFAULT']['XSSs']\n        }\n    else:\n        context = { \"navinfo\": config['DEFAULT']['XSSs'] }\n    return render(request, 'utils/guestbook.html', context)",
+      "complexity": 3
+    },
+    {
+      "id": "core.static.scripts.fibonacci.fibonacci",
+      "label": "fibonacci",
+      "type": "function",
+      "group": 0,
+      "metadata": {
+        "docstring": ""
+      },
+      "file_path": "C:\\CodeSafe\\vulnerable-django-app\\core\\static\\scripts\\fibonacci.py",
+      "lineno": 1,
+      "source_code": "def fibonacci(n): \n    a = 0\n    b = 1\n    if n < 0: \n        print(\"Incorrect input\") \n    elif n == 0: \n        return a \n    elif n == 1: \n        return b \n    else: \n        for i in range(2,n): \n            c = a + b \n            a = b \n            b = c \n        return b",
+      "complexity": 5
+    },
+    {
+      "id": "template:core/index.html",
+      "label": "html",
+      "type": "template",
+      "group": 1,
+      "metadata": {}
+    },
+    {
+      "id": "template:registration/signup.html",
+      "label": "html",
+      "type": "template",
+      "group": 8,
+      "metadata": {}
+    },
+    {
+      "id": "template:user/profile.html",
+      "label": "html",
+      "type": "template",
+      "group": 9,
+      "metadata": {}
+    },
+    {
+      "id": "template:utils/testconn.html",
+      "label": "html",
+      "type": "template",
+      "group": 2,
+      "metadata": {}
+    },
+    {
+      "id": "template:user/changepass.html",
+      "label": "html",
+      "type": "template",
+      "group": 9,
+      "metadata": {}
+    },
+    {
+      "id": "template:utils/filerunner.html",
+      "label": "html",
+      "type": "template",
+      "group": 4,
+      "metadata": {}
+    },
+    {
+      "id": "template:utils/userlookup.html",
+      "label": "html",
+      "type": "template",
+      "group": 5,
+      "metadata": {}
+    },
+    {
+      "id": "template:utils/guestbook.html",
+      "label": "html",
+      "type": "template",
+      "group": 7,
+      "metadata": {}
+    },
+    {
+      "id": "django_url:",
+      "label": "/",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:users/changepass",
+      "label": "users/changepass",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:users/signup",
+      "label": "users/signup",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:users/profile",
+      "label": "users/profile",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:utils/testconn",
+      "label": "utils/testconn",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:utils/filerunner",
+      "label": "utils/filerunner",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:utils/userlookup",
+      "label": "utils/userlookup",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    },
+    {
+      "id": "django_url:utils/guestbook",
+      "label": "utils/guestbook",
+      "type": "url_pattern",
+      "group": 11,
+      "metadata": {
+        "source_file": "C:\\CodeSafe\\vulnerable-django-app\\core\\urls.py"
+      }
+    }
+  ],
+  "links": [
+    {
+      "source": "core.views.index",
+      "target": "template:core/index.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:registration/signup.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.profile",
+      "target": "template:user/profile.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.testconn",
+      "target": "template:utils/testconn.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.changepass",
+      "target": "template:user/changepass.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.filerunner",
+      "target": "template:utils/filerunner.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.userlookup",
+      "target": "template:utils/userlookup.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.guestbook",
+      "target": "template:utils/guestbook.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "django_url:",
+      "target": "core.views.index",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:users/changepass",
+      "target": "core.views.changepass",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:users/signup",
+      "target": "core.views.signup",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:users/profile",
+      "target": "core.views.profile",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:utils/testconn",
+      "target": "core.views.testconn",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:utils/filerunner",
+      "target": "core.views.filerunner",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:utils/userlookup",
+      "target": "core.views.userlookup",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "django_url:utils/guestbook",
+      "target": "core.views.guestbook",
+      "type": "url_route",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:core/index.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:user/profile.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:utils/testconn.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:user/changepass.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:utils/filerunner.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:utils/userlookup.html",
+      "type": "renders",
+      "value": 1
+    },
+    {
+      "source": "core.views.signup",
+      "target": "template:utils/guestbook.html",
+      "type": "renders",
+      "value": 1
+    }
+  ],
+  "metadata": {
+    "framework_analyzed_as": "django",
+    "files_analyzed": 19,
+    "analysis_time_seconds": 0.06,
+    "llm_enriched": false,
+    "status_log": [
+      "Using local directory: C:\\CodeSafe\\vulnerable-django-app",
+      "Found 19 Python files to analyze.",
+      "Detected framework: Django",
+      "Starting Pass 1: Gathering all code definitions.",
+      "Pass 1 Complete: Found 10 functions and 4 classes.",
+      "Starting Pass 2: Building graph from definitions.",
+      "Pass 2 Complete: Created 22 nodes and 8 links so far.",
+      "Applying Django-specific enhancements."
+    ],
+    "manually_enhanced": true,
+    "url_patterns_found": 15,
+    "templates_found": 0
+  }
+}

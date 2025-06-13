@@ -1,1 +1,1 @@
-# Scanner package initialization 
+# Scanner package initialization

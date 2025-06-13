@@ -1,0 +1,60 @@
+{
+  "status": "success",
+  "vulnerabilities_count": 6,
+  "vulnerabilities": [
+    {
+      "type": "Command Injection",
+      "severity": "Critical",
+      "function": "core.views.testconn",
+      "file": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "line": 36,
+      "description": "Command injection vulnerability in core.views.testconn. User input is directly concatenated to a powershell command.",
+      "code": "procOut = subprocess.check_output('powershell.exe Test-Connection ' + webAddr, shell=True)"
+    },
+    {
+      "type": "SQL Injection",
+      "severity": "Critical",
+      "function": "core.views.userlookup",
+      "file": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "line": 90,
+      "description": "Potential SQL injection in core.views.userlookup. User input is concatenated into a SQL query.",
+      "code": "query = User.objects.raw('SELECT * from \"auth_user\" WHERE \"auth_user\".\"username\" = \"' + uname + '\"')"
+    },
+    {
+      "type": "Cross-Site Scripting (XSS)",
+      "severity": "High",
+      "function": "core.views.guestbook",
+      "file": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "line": 97,
+      "description": "XSS vulnerability in core.views.guestbook. User input from guestbook messages is stored and displayed without sanitization.",
+      "code": "gbook = Guestbook(first_name=uname, user_message=umsg, pub_date=timezone.now())"
+    },
+    {
+      "type": "Path Traversal / Arbitrary File Execution",
+      "severity": "Critical",
+      "function": "core.views.filerunner",
+      "file": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "line": 65,
+      "description": "Path traversal and arbitrary file execution vulnerability in core.views.filerunner. User can specify any file to be executed.",
+      "code": "procOut = subprocess.check_output(['python', file], shell=True)"
+    },
+    {
+      "type": "Path Traversal",
+      "severity": "High",
+      "function": "core.views.filerunner",
+      "file": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "line": 67,
+      "description": "Potential path traversal in core.views.filerunner. User input is used in file operations without path validation.",
+      "code": "file = request.GET.get('file')"
+    },
+    {
+      "type": "CSRF",
+      "severity": "Medium",
+      "function": "core.views.changepass",
+      "file": "C:\\CodeSafe\\vulnerable-django-app\\core\\views.py",
+      "line": 49,
+      "description": "CSRF vulnerability in core.views.changepass. Password change functionality lacks CSRF protection.",
+      "code": "password1 = request.POST.get('newpass1')"
+    }
+  ]
+}

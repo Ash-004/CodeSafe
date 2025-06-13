@@ -876,7 +876,7 @@
       "type": "Missing plugin",
       "rule_id": "elixir.lang.best-practice.deprecated-bnot-operator.deprecated_bnot_operator",
       "message": "Missing plugin for rule elixir.lang.best-practice.deprecated-bnot-operator.deprecated_bnot_operator:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -884,7 +884,7 @@
       "type": "Missing plugin",
       "rule_id": "elixir.lang.best-practice.deprecated-bxor-operator.deprecated_bxor_operator",
       "message": "Missing plugin for rule elixir.lang.best-practice.deprecated-bxor-operator.deprecated_bxor_operator:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -892,23 +892,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.system.systemdebug.system-debug",
       "message": "Missing plugin for rule apex.lang.security.ncino.system.systemdebug.system-debug:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "apex.lang.best-practice.ncino.accessmodifiers.globalaccessmodifiers.global-access-modifiers",
-      "message": "Missing plugin for rule apex.lang.best-practice.ncino.accessmodifiers.globalaccessmodifiers.global-access-modifiers:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "apex.lang.best-practice.ncino.urls.absoluteurls.absolute-urls",
-      "message": "Missing plugin for rule apex.lang.best-practice.ncino.urls.absoluteurls.absolute-urls:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -916,7 +900,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.dml.apexcsrfconstructor.apex-csrf-constructor",
       "message": "Missing plugin for rule apex.lang.security.ncino.dml.apexcsrfconstructor.apex-csrf-constructor:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -924,7 +908,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.dml.dmlnativestatements.dml-native-statements",
       "message": "Missing plugin for rule apex.lang.security.ncino.dml.dmlnativestatements.dml-native-statements:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -932,7 +916,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.encryption.badcrypto.bad-crypto",
       "message": "Missing plugin for rule apex.lang.security.ncino.encryption.badcrypto.bad-crypto:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -940,7 +924,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.endpoints.insecurehttprequest.insecure-http-request",
       "message": "Missing plugin for rule apex.lang.security.ncino.endpoints.insecurehttprequest.insecure-http-request:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -948,7 +932,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.endpoints.namedcredentialsconstantmatch.named-credentials-constant-match",
       "message": "Missing plugin for rule apex.lang.security.ncino.endpoints.namedcredentialsconstantmatch.named-credentials-constant-match:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -956,7 +940,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.endpoints.namedcredentialsstringmatch.named-credentials-string-match",
       "message": "Missing plugin for rule apex.lang.security.ncino.endpoints.namedcredentialsstringmatch.named-credentials-string-match:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -964,7 +948,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.injection.apexsoqlinjectionfromunescapedurlparam.soql-injection-unescaped-url-param",
       "message": "Missing plugin for rule apex.lang.security.ncino.injection.apexsoqlinjectionfromunescapedurlparam.soql-injection-unescaped-url-param:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -972,47 +956,7 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.injection.apexsoqlinjectionunescapedparam.soql-injection-unescaped-param",
       "message": "Missing plugin for rule apex.lang.security.ncino.injection.apexsoqlinjectionunescapedparam.soql-injection-unescaped-param:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "elixir.lang.best-practice.deprecated-calendar-iso-day-of-week-3.deprecated_calendar_iso_day_of_week_3",
-      "message": "Missing plugin for rule elixir.lang.best-practice.deprecated-calendar-iso-day-of-week-3.deprecated_calendar_iso_day_of_week_3:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "elixir.lang.best-practice.deprecated-use-bitwise.deprecated_use_bitwise",
-      "message": "Missing plugin for rule elixir.lang.best-practice.deprecated-use-bitwise.deprecated_use_bitwise:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "elixir.lang.best-practice.enum-map-into.enum_map_into",
-      "message": "Missing plugin for rule elixir.lang.best-practice.enum-map-into.enum_map_into:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "elixir.lang.best-practice.enum-map-join.enum_map_join",
-      "message": "Missing plugin for rule elixir.lang.best-practice.enum-map-join.enum_map_join:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
-    },
-    {
-      "code": 0,
-      "level": "info",
-      "type": "Missing plugin",
-      "rule_id": "elixir.lang.correctness.atom-exhaustion.atom_exhaustion",
-      "message": "Missing plugin for rule elixir.lang.correctness.atom-exhaustion.atom_exhaustion:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
     },
     {
       "code": 0,
@@ -1020,7 +964,63 @@
       "type": "Missing plugin",
       "rule_id": "apex.lang.security.ncino.sharing.specifysharinglevel.specify-sharing-level",
       "message": "Missing plugin for rule apex.lang.security.ncino.sharing.specifysharinglevel.specify-sharing-level:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
-      "path": "/tmp/tmpqdea87du.json"
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "apex.lang.best-practice.ncino.accessmodifiers.globalaccessmodifiers.global-access-modifiers",
+      "message": "Missing plugin for rule apex.lang.best-practice.ncino.accessmodifiers.globalaccessmodifiers.global-access-modifiers:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "apex.lang.best-practice.ncino.urls.absoluteurls.absolute-urls",
+      "message": "Missing plugin for rule apex.lang.best-practice.ncino.urls.absoluteurls.absolute-urls:\n Missing Semgrep extension needed for parsing Apex target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "elixir.lang.best-practice.deprecated-calendar-iso-day-of-week-3.deprecated_calendar_iso_day_of_week_3",
+      "message": "Missing plugin for rule elixir.lang.best-practice.deprecated-calendar-iso-day-of-week-3.deprecated_calendar_iso_day_of_week_3:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "elixir.lang.best-practice.deprecated-use-bitwise.deprecated_use_bitwise",
+      "message": "Missing plugin for rule elixir.lang.best-practice.deprecated-use-bitwise.deprecated_use_bitwise:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "elixir.lang.best-practice.enum-map-into.enum_map_into",
+      "message": "Missing plugin for rule elixir.lang.best-practice.enum-map-into.enum_map_into:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "elixir.lang.best-practice.enum-map-join.enum_map_join",
+      "message": "Missing plugin for rule elixir.lang.best-practice.enum-map-join.enum_map_join:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
+    },
+    {
+      "code": 0,
+      "level": "info",
+      "type": "Missing plugin",
+      "rule_id": "elixir.lang.correctness.atom-exhaustion.atom_exhaustion",
+      "message": "Missing plugin for rule elixir.lang.correctness.atom-exhaustion.atom_exhaustion:\n Missing Semgrep extension needed for parsing Elixir target. Try adding `--pro-languages` to your command.",
+      "path": "/tmp/tmp7e7lztit.json"
     }
   ],
   "paths": {

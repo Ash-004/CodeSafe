@@ -7,10 +7,10 @@ import logging
 from typing import List, Dict, Any, Optional
 
 # --- Configuration ---
-# Get paths from environment variables or use defaults
-AUGMENTED_JARVIS_GML_PATH = os.environ.get('AUGMENTED_JARVIS_GML_PATH', '/app/output/augmented_vulnerable_django_app.gml')
-SEMGREP_RESULTS_PATH = os.environ.get('SEMGREP_RESULTS_PATH', '/app/output/semgrep_results.json')
-OUTPUT_ENRICHED_GML_PATH = os.environ.get('OUTPUT_ENRICHED_GML_PATH', '/app/output/jarvis_semgrep_enriched_graph.gml')
+# Use local paths instead of Docker container paths
+AUGMENTED_JARVIS_GML_PATH = '../output/augmented_vulnerable_django_app.gml'
+SEMGREP_RESULTS_PATH = '../output/semgrep_results.json'
+OUTPUT_ENRICHED_GML_PATH = '../output/jarvis_semgrep_enriched_graph.gml'
 
 logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger("enrich_jarvis_semgrep")
@@ -147,12 +147,9 @@ def main():
             logger.warning(f"Skipping Semgrep finding due to missing file path or line: {finding}")
             continue
 
-        # Normalize the file path - remove /app/code prefix if present
-        if file_path.startswith('/app/code/'):
-            file_path = file_path[10:]  # Remove '/app/code/' prefix
+        # Use the file path as is, don't remove any prefix since we're not in Docker
+        abs_file_path = file_path
         
-        abs_file_path = file_path  # We'll use the normalized path as the node ID
-
         # Find or create a node representing this file
         affected_file_node_id = find_or_create_file_node(graph, abs_file_path)
 
