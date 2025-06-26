@@ -1,36 +1,31 @@
+# Use an official Python runtime as a parent image
 FROM python:3.11-slim
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Fix for clock skew issue in Docker for Windows
+RUN find /var/lib/apt/lists -type f -exec touch {} + && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
     curl \
-    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install networkx separately
+# Install required python packages
 RUN pip install --no-cache-dir networkx
-
-# Install semgrep using the recommended method
 RUN pip install --no-cache-dir --timeout=600 semgrep==1.123.0
 
-# Set working directory
+# Set the working directory in the container
 WORKDIR /app
 
-# Copy scripts from the semgrep_enricher directory
-COPY semgrep_enricher/run_semgrep_scan.py /app/
-COPY semgrep_enricher/enrich_graph_with_semgrep.py /app/
+# Copy the enrichment script into the container
+COPY semgrep_enricher.py /app/main.py
 
-# Make scripts executable
-RUN chmod +x /app/run_semgrep_scan.py /app/enrich_graph_with_semgrep.py
+# Ensure the script is executable
+RUN chmod +x /app/main.py
 
-# Copy backend code if needed
+# Copy the backend code (if needed by the script, though it seems self-contained now)
 COPY backend /app/backend/
 
 # Create directories for code and output
 RUN mkdir -p /app/code /app/output
 
-# Define volume mount points
-VOLUME /app/code
-VOLUME /app/output
-
-# Run both scripts in sequence
-CMD ["sh", "-c", "python /app/run_semgrep_scan.py /app/code /app/output/semgrep_results.json && python /app/enrich_graph_with_semgrep.py"] 
+# The entrypoint is now the python interpreter, and the CMD will be the script and its args
+ENTRYPOINT ["python", "/app/main.py"] 
