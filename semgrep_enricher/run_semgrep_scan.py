@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 import subprocess
 import json
 import os
@@ -11,7 +11,7 @@ def run_semgrep_scan(target_dir, output_file):
     print(f"Scanning {target_dir} with semgrep...")
     
     try:
-        # Find all Python files in the target directory
+        
         find_cmd = f"find {target_dir} -name '*.py'"
         find_result = subprocess.run(find_cmd, shell=True, capture_output=True, text=True)
         
@@ -26,22 +26,22 @@ def run_semgrep_scan(target_dir, output_file):
             
         print(f"Found {len(python_files)} Python files to scan")
         
-        # Run semgrep on the Python files
+        
         semgrep_cmd = ["semgrep", "scan", "--json", "--config", "r/all", "--metrics", "off"] + python_files
         semgrep_result = subprocess.run(semgrep_cmd, capture_output=True, text=True)
         
-        if semgrep_result.returncode not in [0, 1]:  # semgrep returns 1 if findings are found
+        if semgrep_result.returncode not in [0, 1]:  
             print(f"Error running semgrep: {semgrep_result.stderr}")
             return False
         
-        # Parse the JSON output
+        
         try:
             semgrep_output = json.loads(semgrep_result.stdout)
         except json.JSONDecodeError:
             print(f"Error parsing semgrep output: {semgrep_result.stdout[:200]}...")
             return False
         
-        # Save the results to a file
+        
         with open(output_file, 'w') as f:
             json.dump(semgrep_output, f, indent=2)
             

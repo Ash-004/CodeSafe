@@ -1,0 +1,12 @@
+# Core dependencies
+networkx>=2.6.3
+tree-sitter>=0.20.1
+tree-sitter-python>=0.20.0
+
+# Visualization dependencies (optional)
+matplotlib>=3.5.0
+pydot>=1.4.2
+
+# For development and testing
+pytest>=7.0.0
+pytest-cov>=3.0.0 

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 import networkx as nx
 import os
 import uuid
@@ -6,8 +6,8 @@ import json
 import logging
 from typing import List, Dict, Any, Optional
 
-# --- Configuration ---
-# Use local paths instead of Docker container paths
+
+
 AUGMENTED_JARVIS_GML_PATH = '../output/augmented_vulnerable_django_app.gml'
 SEMGREP_RESULTS_PATH = '../output/semgrep_results.json'
 OUTPUT_ENRICHED_GML_PATH = '../output/jarvis_semgrep_enriched_graph.gml'
@@ -23,14 +23,14 @@ def load_graph_from_gml(gml_path: str) -> Optional[nx.DiGraph]:
         return None
         
     try:
-        # Check if file is empty
+        
         if os.path.getsize(gml_path) == 0:
             logger.error(f"GML file is empty: {gml_path}")
             return None
             
-        # Read file contents for debugging
+        
         with open(gml_path, 'r') as f:
-            content = f.read(1000)  # Read first 1000 chars for debugging
+            content = f.read(1000)  
             logger.debug(f"GML file content (first 1000 chars): {content}")
         
         graph = nx.read_gml(gml_path)
@@ -63,13 +63,13 @@ def find_or_create_file_node(graph: nx.DiGraph, abs_file_path: str) -> str:
     """
     node_id = abs_file_path
     if graph.has_node(node_id):
-        # Ensure it has a 'file' type if it exists, or other basic attributes
+        
         if 'type' not in graph.nodes[node_id]:
             graph.nodes[node_id]['type'] = 'file'
         if 'file' not in graph.nodes[node_id]:
             graph.nodes[node_id]['file'] = abs_file_path
         if 'scope' not in graph.nodes[node_id]:
-            graph.nodes[node_id]['scope'] = 'project' # Assume project scope for scanned files
+            graph.nodes[node_id]['scope'] = 'project' 
     else:
         graph.add_node(node_id,
                        type='file',
@@ -83,7 +83,7 @@ def find_or_create_file_node(graph: nx.DiGraph, abs_file_path: str) -> str:
 def save_graph_to_gml(graph: nx.DiGraph, output_path: str):
     """Saves the graph to a GML file."""
     logger.info(f"Saving graph to: {output_path}")
-    # Ensure all node/edge attributes are stringifiable for GML
+    
     for _, data in graph.nodes(data=True):
         for key, value in data.items():
             if not isinstance(value, (str, int, float, bool)):
@@ -106,30 +106,30 @@ def main():
     logger.info(f"Using Semgrep results path: {SEMGREP_RESULTS_PATH}")
     logger.info(f"Output will be saved to: {OUTPUT_ENRICHED_GML_PATH}")
     
-    # List files in output directory for debugging
+    
     output_dir = os.path.dirname(OUTPUT_ENRICHED_GML_PATH)
     if os.path.exists(output_dir):
         logger.info(f"Files in output directory: {os.listdir(output_dir)}")
     
-    # If the augmented GML file is empty or doesn't exist, create a new graph
+    
     if not os.path.exists(AUGMENTED_JARVIS_GML_PATH) or os.path.getsize(AUGMENTED_JARVIS_GML_PATH) == 0:
         logger.warning(f"GML file is missing or empty. Creating a new graph.")
         graph = nx.DiGraph()
     else:
-        # 1. Load the augmented Jarvis graph
+        
         graph = load_graph_from_gml(AUGMENTED_JARVIS_GML_PATH)
         if not graph:
             logger.warning("Creating a new graph since loading failed.")
             graph = nx.DiGraph()
 
-    # 2. Load the semgrep findings
+    
     semgrep_findings = load_semgrep_results(SEMGREP_RESULTS_PATH)
     if not semgrep_findings:
         logger.info("No findings from Semgrep. Saving graph as is.")
         save_graph_to_gml(graph, OUTPUT_ENRICHED_GML_PATH)
         return
 
-    # 3. Integrate Semgrep findings into the graph
+    
     logger.info(f"Integrating {len(semgrep_findings)} Semgrep findings...")
     for finding in semgrep_findings:
         file_path = finding.get('path')
@@ -147,13 +147,13 @@ def main():
             logger.warning(f"Skipping Semgrep finding due to missing file path or line: {finding}")
             continue
 
-        # Use the file path as is, don't remove any prefix since we're not in Docker
+        
         abs_file_path = file_path
         
-        # Find or create a node representing this file
+        
         affected_file_node_id = find_or_create_file_node(graph, abs_file_path)
 
-        # Create a unique ID for the vulnerability node
+        
         vuln_id = f"vulnerability::{uuid.uuid4()}"
 
         vuln_code_range = {
@@ -163,19 +163,19 @@ def main():
         if start_col is None: del vuln_code_range['start']['column']
         if end_col is None: del vuln_code_range['end']['column']
 
-        # Add the vulnerability node to the graph
+        
         graph.add_node(vuln_id,
                       type='vulnerability',
                       scanner='semgrep',
                       vulnerability_type=check_id,
                       severity=severity,
                       description=message,
-                      file=abs_file_path, # Redundant if linked to file node, but good for direct info
-                      line=start_line,    # Primary line for quick reference
-                      node_scope='internal' # Vulnerabilities are attributes of the code
+                      file=abs_file_path, 
+                      line=start_line,    
+                      node_scope='internal' 
                      )
 
-        # Add an edge from the affected file node to the vulnerability node
+        
         graph.add_edge(affected_file_node_id, vuln_id,
                       type='affected_by_vulnerability',
                       scanner_rule=check_id,
@@ -183,7 +183,7 @@ def main():
 
         logger.debug(f"Added Semgrep vulnerability node {vuln_id} and linked it to file node {affected_file_node_id}.")
 
-    # 4. Save the newly enriched graph
+    
     save_graph_to_gml(graph, OUTPUT_ENRICHED_GML_PATH)
 
     logger.info("Semgrep enrichment process complete.")
