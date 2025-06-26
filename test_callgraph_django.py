@@ -16,9 +16,8 @@ import matplotlib.pyplot as plt
 # Add the backend directory to the path so we can import the parser module
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from backend.parser.ast_parser import EnhancedASTParser
-from backend.parser.call_graph_builder import CallGraphBuilder
-from backend.parser.graph_enricher import GraphEnricher
+# Update imports to use the new module structure
+from backend.parser import EnhancedASTParser, CallGraphBuilder, GraphEnricher
 
 # Configure logging
 logging.basicConfig(
@@ -138,11 +137,16 @@ def analyze_django_app(app_path, output_path, security_analysis=False, visualize
                         
                         # Add detailed vulnerability info
                         vuln_info = {
-                            'type': 'taint_flow',
+                            'type': flow.get('vulnerability_type', 'taint_flow'),
                             'source': flow.get('source'),
+                            'source_type': flow.get('source_type', 'unknown'),
                             'sink': flow.get('sink'),
+                            'sink_type': flow.get('sink_type', 'unknown'),
                             'path': flow.get('path'),
-                            'severity': 'high' if 'sql' in flow.get('sink', '').lower() or 'subprocess' in flow.get('sink', '').lower() else 'medium'
+                            'confidence': flow.get('confidence', 'medium'),
+                            'is_sanitized': flow.get('is_sanitized', False),
+                            'sanitizer': flow.get('sanitizer'),
+                            'severity': 'high' if flow.get('vulnerability_type') in ['sql_injection', 'command_injection'] else 'medium'
                         }
                         enriched_graph.nodes[node_id]['vulnerabilities'].append(vuln_info)
                         logger.debug(f"Connected taint flow to endpoint {node_id}: {vuln_info}")
@@ -156,8 +160,18 @@ def analyze_django_app(app_path, output_path, security_analysis=False, visualize
         if taint_flows:
             logger.info(f"Found {len(taint_flows)} potential security vulnerabilities:")
             for i, flow in enumerate(taint_flows, 1):
-                logger.info(f"  {i}. Taint flow from {flow['source']} to {flow['sink']}")
+                vuln_type = flow.get('vulnerability_type', 'unknown')
+                source_type = flow.get('source_type', 'unknown')
+                sink_type = flow.get('sink_type', 'unknown')
+                confidence = flow.get('confidence', 'medium')
+                
+                logger.info(f"  {i}. {vuln_type.upper()} - {confidence.upper()} confidence")
+                logger.info(f"     Source ({source_type}): {flow['source']}")
+                logger.info(f"     Sink ({sink_type}): {flow['sink']}")
                 logger.info(f"     Path: {' -> '.join(flow['path'])}")
+                
+                if flow.get('is_sanitized'):
+                    logger.info(f"     Note: Data is sanitized by {flow['sanitizer']}")
         else:
             logger.info("No potential security vulnerabilities found")
     
@@ -185,19 +199,30 @@ def visualize_call_graph(graph_dict, output_path):
         node_type = node.get("type", "unknown")
         is_endpoint = node.get("is_endpoint", False)
         has_vulnerabilities = "vulnerabilities" in node
+        is_tainted = node.get("is_tainted", False)
+        is_source = node.get("is_source", False)
+        is_sink = node.get("is_sink", False)
         
         G.add_node(
             node["id"],
             type=node_type,
             is_endpoint=is_endpoint,
             has_vulnerabilities=has_vulnerabilities,
+            is_tainted=is_tainted,
+            is_source=is_source,
+            is_sink=is_sink,
             label=node.get("name", node["id"].split("::")[-1])
         )
     
     # Add edges
     for edge in graph_dict["edges"]:
-        if edge["type"] == "calls":
-            G.add_edge(edge["source"], edge["target"])
+        edge_type = edge.get("type", "unknown")
+        G.add_edge(
+            edge["source"], 
+            edge["target"], 
+            type=edge_type,
+            propagates_taint=edge.get("propagates_taint", False)
+        )
     
     # Filter to only include function nodes and call edges for better visualization
     function_nodes = [n for n, d in G.nodes(data=True) if d.get("type") in ["function", "method", "function_definition", "endpoint"]]
@@ -209,7 +234,7 @@ def visualize_call_graph(graph_dict, output_path):
     subgraph = G.subgraph(function_nodes)
     
     # Set up the plot
-    plt.figure(figsize=(12, 10))
+    plt.figure(figsize=(14, 12))
     
     # Use a layout algorithm
     pos = nx.spring_layout(subgraph, k=0.15, iterations=20)
@@ -221,10 +246,19 @@ def visualize_call_graph(graph_dict, output_path):
         data = subgraph.nodes[node]
         if data.get("has_vulnerabilities", False):
             node_colors.append("red")  # Vulnerable endpoints in red
-            node_sizes.append(700)  # Larger size for vulnerable endpoints
+            node_sizes.append(800)  # Larger size for vulnerable endpoints
+        elif data.get("is_source", False):
+            node_colors.append("orange")  # Sources in orange
+            node_sizes.append(700)
+        elif data.get("is_sink", False):
+            node_colors.append("purple")  # Sinks in purple
+            node_sizes.append(700)
         elif data.get("is_endpoint", False):
             node_colors.append("green")  # Safe endpoints in green
             node_sizes.append(600)  # Medium size for endpoints
+        elif data.get("is_tainted", False):
+            node_colors.append("yellow")  # Tainted nodes in yellow
+            node_sizes.append(550)
         elif "EXTERNAL" in node or "BUILTIN" in node:
             node_colors.append("lightgray")
             node_sizes.append(400)
@@ -232,9 +266,26 @@ def visualize_call_graph(graph_dict, output_path):
             node_colors.append("skyblue")
             node_sizes.append(500)
     
+    # Define edge colors based on type
+    edge_colors = []
+    edge_widths = []
+    for u, v in subgraph.edges():
+        if subgraph.edges[u, v].get("type") == "taint_flow":
+            edge_colors.append("red")
+            edge_widths.append(2.0)
+        elif subgraph.edges[u, v].get("propagates_taint", False):
+            edge_colors.append("orange")
+            edge_widths.append(1.5)
+        elif subgraph.edges[u, v].get("type") == "data_flow":
+            edge_colors.append("blue")
+            edge_widths.append(1.5)
+        else:
+            edge_colors.append("gray")
+            edge_widths.append(1.0)
+    
     # Draw the graph
     nx.draw_networkx_nodes(subgraph, pos, node_size=node_sizes, node_color=node_colors, alpha=0.8)
-    nx.draw_networkx_edges(subgraph, pos, width=1.0, alpha=0.5, arrows=True, arrowsize=15)
+    nx.draw_networkx_edges(subgraph, pos, width=edge_widths, edge_color=edge_colors, alpha=0.6, arrows=True, arrowsize=15)
     
     # Add labels with smaller font
     labels = {node: subgraph.nodes[node].get("label", node.split("::")[-1]) for node in subgraph.nodes()}
@@ -243,130 +294,101 @@ def visualize_call_graph(graph_dict, output_path):
     # Add a legend
     legend_elements = [
         plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='red', markersize=10, label='Vulnerable Endpoint'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='orange', markersize=10, label='Source'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='purple', markersize=10, label='Sink'),
         plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='green', markersize=10, label='Safe Endpoint'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='yellow', markersize=10, label='Tainted Node'),
         plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='skyblue', markersize=10, label='Function'),
-        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='lightgray', markersize=10, label='External/Builtin')
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='lightgray', markersize=10, label='External/Builtin'),
+        plt.Line2D([0], [0], color='red', lw=2, label='Taint Flow'),
+        plt.Line2D([0], [0], color='orange', lw=2, label='Taint Propagation'),
+        plt.Line2D([0], [0], color='blue', lw=2, label='Data Flow'),
+        plt.Line2D([0], [0], color='gray', lw=2, label='Call')
     ]
     plt.legend(handles=legend_elements, loc='upper right')
     
-    # Save the visualization
-    viz_output = os.path.splitext(output_path)[0] + ".png"
-    plt.title("Django App Call Graph Visualization")
-    plt.axis("off")
-    plt.tight_layout()
-    plt.savefig(viz_output, dpi=300)
-    plt.close()
+    # Remove axis
+    plt.axis('off')
     
-    logger.info(f"Visualization saved to {viz_output}")
+    # Add a title
+    plt.title('Django Application Call Graph with Security Analysis', fontsize=16)
+    
+    # Save the visualization
+    viz_path = output_path.replace('.json', '.png')
+    plt.savefig(viz_path, dpi=300, bbox_inches='tight')
+    logger.info(f"Call graph visualization saved to {viz_path}")
+    
+    # Close the plot to free memory
+    plt.close()
 
 def analyze_django_security(call_graph_builder):
-    """Perform security analysis on the Django app."""
+    """
+    Analyze the Django app for security vulnerabilities.
+    
+    Args:
+        call_graph_builder: The CallGraphBuilder instance
+        
+    Returns:
+        A list of potential vulnerabilities
+    """
     logger.info("Performing Django-specific security analysis...")
     
-    # Find potential security issues in Django views
-    security_issues = []
+    vulnerabilities = []
     
-    # Check for CSRF exempt views
-    csrf_exempt_views = []
-    for node_id, data in call_graph_builder.graph.nodes(data=True):
-        if data.get("type") == "function" and "csrf_exempt" in str(node_id):
-            csrf_exempt_views.append(node_id)
+    # Find all Django view functions
+    view_functions = []
+    for node_id in call_graph_builder.graph.nodes():
+        if 'views.' in node_id and call_graph_builder.graph.nodes[node_id].get('type') == 'function_definition':
+            view_functions.append(node_id)
     
-    if csrf_exempt_views:
-        security_issues.append({
-            "type": "csrf_exempt_views",
-            "description": "Views with CSRF protection disabled",
-            "affected_views": csrf_exempt_views
-        })
+    logger.info(f"Found {len(view_functions)} Django view functions")
     
-    # Check for SQL injection vulnerabilities
-    sql_injection_risks = []
-    for u, v, data in call_graph_builder.graph.edges(data=True):
-        if "raw" in str(v).lower() or "execute" in str(v).lower():
-            sql_injection_risks.append({
-                "source": u,
-                "sink": v
+    # Check each view function for potential vulnerabilities
+    for view_func in view_functions:
+        # Check for SQL injection
+        if any('raw' in edge[1] or 'execute' in edge[1] for edge in call_graph_builder.graph.out_edges(view_func)):
+            vulnerabilities.append({
+                'type': 'sql_injection',
+                'location': view_func,
+                'severity': 'high',
+                'description': f"Potential SQL injection in view function {view_func}"
+            })
+        
+        # Check for XSS
+        if any('render' in edge[1] and not ('escape' in edge[1] or 'safe' in edge[1]) for edge in call_graph_builder.graph.out_edges(view_func)):
+            vulnerabilities.append({
+                'type': 'xss',
+                'location': view_func,
+                'severity': 'medium',
+                'description': f"Potential XSS in view function {view_func}"
+            })
+        
+        # Check for command injection
+        if any('subprocess' in edge[1] or 'os.system' in edge[1] for edge in call_graph_builder.graph.out_edges(view_func)):
+            vulnerabilities.append({
+                'type': 'command_injection',
+                'location': view_func,
+                'severity': 'high',
+                'description': f"Potential command injection in view function {view_func}"
             })
     
-    if sql_injection_risks:
-        security_issues.append({
-            "type": "sql_injection_risk",
-            "description": "Potential SQL injection vulnerabilities",
-            "risks": sql_injection_risks
-        })
-    
-    return security_issues
+    return vulnerabilities
 
 def main():
     """Main entry point."""
     args = parse_args()
     
-    # Set logging level
+    # Set verbose logging if requested
     if args.verbose:
-        logging.basicConfig(
-            level=logging.DEBUG,
-            format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-        )
-        # Suppress overly verbose libraries
-        logging.getLogger("matplotlib").setLevel(logging.WARNING)
-        logging.getLogger("PIL").setLevel(logging.WARNING)
-        logger.info("Verbose logging enabled.")
-    else:
-        logging.basicConfig(
-            level=logging.INFO,
-            format="%(asctime)s - %(levelname)s - %(message)s"
-        )
-    
-    # Ensure the app path exists
-    app_path = args.app_path
-    if not os.path.exists(app_path):
-        logger.error(f"App path does not exist: {app_path}")
-        sys.exit(1)
+        logging.getLogger().setLevel(logging.DEBUG)
     
     # Analyze the Django app
-    call_graph = analyze_django_app(
-        app_path, 
-        args.output, 
-        args.security_analysis,
-        args.visualize
+    analyze_django_app(
+        app_path=args.app_path,
+        output_path=args.output,
+        security_analysis=args.security_analysis,
+        visualize=args.visualize
     )
-    
-    # Print summary from enriched graph
-    endpoints = []
-    vulnerabilities = []
-    vulnerable_endpoints = []
-    
-    for node_id, data in call_graph.nodes(data=True):
-        if data.get("is_endpoint", False):
-            endpoints.append(node_id)
-            # Check if this endpoint has vulnerabilities
-            if data.get("vulnerabilities"):
-                vulnerable_endpoints.append((node_id, data["vulnerabilities"]))
-        if data.get("type") == "vulnerability":
-            vulnerabilities.append(node_id)
-    
-    print("\nEnrichment Summary:")
-    print(f"- Endpoints (Views/Routes) found: {len(endpoints)}")
-    if endpoints:
-        print("  - " + "\n  - ".join(endpoints[:5])) # Print first 5
-    print(f"- Vulnerabilities found by scanner: {len(vulnerabilities)}")
-    
-    # Print vulnerable endpoints
-    if vulnerable_endpoints:
-        print("\nVulnerable Endpoints:")
-        for endpoint, vulns in vulnerable_endpoints:
-            print(f"  - {endpoint}:")
-            for vuln in vulns:
-                severity = vuln.get("severity", "unknown").upper()
-                source = vuln.get("source", "unknown")
-                sink = vuln.get("sink", "unknown")
-                print(f"    * [{severity}] Taint flow from {source} to {sink}")
-    
-    print(f"\nResults saved to {args.output}")
-    
-    if args.visualize:
-        viz_output = os.path.splitext(args.output)[0] + ".png"
-        print(f"Visualization saved to {viz_output}")
 
 if __name__ == "__main__":
     main() 
