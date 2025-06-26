@@ -1,0 +1,406 @@
+
+SAST
+10x better, AI powered code scanning.
+Broken Auth
+
+Find, fix broken or missing authZ and authN.
+Business Logic
+
+Find and patch critical flaws in application logic.
+SCA
+
+Dependency scanning with reachability & exploitability.
+Secrets Detection
+
+With validation & no false positives.
+IaC Security
+
+Scans IaC configurations for security issues.
+Intelligent Severity
+
+Accurately assess and prioritize security risks.
+EoL Detection
+
+End of Life detection for dependencies.
+CI/CD Checks
+
+Seamless integration with your CI/CD pipeline.
+PR Code Reviews
+
+Automated security reviews for pull requests.
+Patch Generation
+
+Automatically generate fixes for security issues.
+Patch Modification
+
+Customize and refine generated security patches.
+Github
+
+Add our Github App to your repo.
+Code Upload
+
+Upload your code to scan.
+
+
+
+ZeroPath currently supports JavaScript, Python, Go, Java, C#, and PHP. It uses the tree-sitter library for Abstract Syntax Tree (AST) generation, allowing rapid integration of additional or custom language grammars.
+
+Given the prevalence of AI in security tools, we prioritize transparency. The following sections are a rough overview of ZeroPath's functionality and present research findings.
+ZeroPath Architecture and Workflow
+
+ZeroPath's vulnerability detection process consists of six key stages, each designed to contribute to the accuracy of its findings. The following section breaks down these stages, providing a technical overview of how the system operates to identify security issues in code bases.
+Triggering a Scan
+
+ZeroPath scans can be initiated through two primary methods:
+
+    Scheduled/Manual Scans
+
+    These are initiated through the dashboard or otherwise occur at predefined intervals. They perform a more comprehensive analysis of the entire codebase, designed both to catch vulnerabilities in code that may have bypassed PR checks (e.g., direct pushes to the main branch) and refresh the intensive parts of analysis. This document describes what happens when you do a manual scan.
+
+    Pull Request (PR) Scans
+
+    PR scans are triggered automatically when a pull request is created on your repository. They are implemented as a GitHub check, which avoids using GitHub Actions minutes, and focus on analyzing only the modified code. To optimize performance, the AST from previous scans is cached, and PR scans complete in around 30 seconds on average. Only the nodes corresponding to updated code are re-parsed and integrated into the existing AST. This incremental updating approach significantly reduces processing time while maintaining high accuracy, resulting in efficient and precise scans.
+
+Application Identification
+
+ZeroPath starts by using AI agents to investigate what applications are inside your repository and gather some basic data about how they work. This step is crucial when dealing with mono-repositories or repositories containing multiple services, as often happens with microservice architectures. Specifically, we:
+
+    Identify directory boundaries for each application
+    Generate application descriptions and metadata, noting details like the auth procedure and tech stack
+    Collect additional contextual information helpful for subsequent analysis stages
+
+This process helps ensure that ZeroPath has enough information about your apps to discriminate between relevant and irrelevant security issues.
+AST Generation and Indexing
+
+To illustrate the following steps, we will be using a basic Django application that provides fundamental functionality for:
+
+    User management (creating and listing users)
+    Content management (creating and listing posts)
+    User authentication (login and logout capabilities)
+
+Below is an example of the method to retrieve users from the application:
+
+class UserViewSet(View):
+    def get(self, request):
+        users = User.objects.all()
+        return render(request, 'user_list.html', {'users': users})
+
+That's how it's represented as plain text, but as with most languages this is broken down into an intermediate representation before compilation. Using tree-sitter we can convert the method definition into an AST that has standard names for things like "function_definition", "body", and etc.:
+
+(function_definition
+  name: (identifier)  ; get
+  parameters: (parameters
+    (identifier)  ; self
+    (identifier))  ; request
+  body: (block
+    (expression_statement
+      (assignment
+        left: (identifier)  ; users
+        right: (call
+          function: (attribute
+            object: (attribute
+              object: (identifier)  ; User
+              attribute: (identifier))  ; objects
+            attribute: (identifier))  ; all
+          arguments: (argument_list))))
+    (return_statement
+      (call
+        function: (identifier)  ; render
+        arguments: (argument_list
+          (identifier)  ; request
+          (string)  ; 'user_list.html'
+          (dictionary
+            (pair
+              key: (string)  ; 'users'
+              value: (identifier))))))))  ; users
+
+This AST representation breaks down the get_users function, showing its structure, parameters, and the operations it performs. Each node in the tree is represented by parentheses, with the node type followed by its children. Leaf nodes (like identifiers and strings) are represented directly. Comments after semicolons provide additional information or clarification about the nodes.
+
+This format allows for a detailed, hierarchical view of the code structure, making it easier to analyze. In particular, from the AST we create a call graph, which is a map of the program's function invocations. The call graph facilitates navigation through the codebase during vulnerability analysis, and also provides a comprehensive summary of the application's structure and behavior. This holistic understanding is key to our tool's ability to detect complex, context-dependent vulnerabilities, and it looks something like this:
+
+WSGI Handler: process_request
+
+URL Dispatcher: resolve
+
+UserViewSet: dispatch
+
+PostViewSet: dispatch
+
+LoginView: dispatch
+
+LogoutView: dispatch
+
+UserViewSet: list
+
+UserViewSet: create
+
+PostViewSet: list
+
+PostViewSet: create
+
+LoginView: post
+
+LogoutView: post
+
+User.objects.all/create
+
+Post.objects.all/create
+
+authenticate
+
+login
+
+logout
+
+render
+
+render
+
+context_processor
+
+HttpResponse
+
+Graph Enrichment
+
+After generating the AST, we enrich the graph with contextual information by identifying features like endpoints (exposed functions or URLs that can be accessed externally) and assigning attributes to each node. These attributes can be details such as request paths, HTTP methods, and authentication and authorization mechanisms. For example, a node representing a login function might be enriched with attributes indicating it accepts POST requests, and implements rate limiting. A key aspect of this enrichment is recognizing how middleware and other security controls are implemented across the application. This process transforms the basic AST into a more comprehensive representation of the application's structure and behavior. While the initial AST shows the structure of individual functions, this enriched call graph demonstrates how these functions interact and what security measures are in place throughout the application flow.
+
+Process Request
+
+Pre-process
+
+HTTPS Redirect
+
+Manage Sessions
+
+Authenticate User
+
+CSRF Validation
+
+/api/users/
+
+/api/posts/
+
+/auth/login/
+
+/auth/logout/
+
+GET
+
+POST
+
+GET
+
+POST
+
+POST
+
+POST
+
+Query/Update
+
+Query/Update
+
+Query/Update
+
+Query/Update
+
+ORM
+
+ORM
+
+Render
+
+Render
+
+Render
+
+Render
+
+Apply
+
+Apply
+
+Serve
+
+Cache Responses
+
+Generate Response
+
+Generate Response
+
+Generate Response
+
+Generate Response
+
+Generate Response
+
+Generate Response
+
+Process Response
+
+Process Response
+
+Process Response
+
+Process Response
+
+Process Response
+
+Success
+
+Failure
+
+Logout
+
+Django WSGI Handler
+
+URL Dispatcher
+
+Security Middleware
+
+Session Middleware
+
+Authentication Middleware
+
+CSRF Protection Middleware
+
+UserViewSet
+
+PostViewSet
+
+LoginView
+
+LogoutView
+
+List Users
+
+Create User
+
+List Posts
+
+Create Post
+
+Authenticate User
+
+End Session
+
+User Model
+
+Post Model
+
+Database
+
+List Template
+
+Detail Template
+
+Context Processors
+
+Static File Handler
+
+Static Files
+
+Cache Middleware
+
+Response Object
+
+Create Session
+
+Error Response
+
+Delete Session
+
+Vulnerability Discovery and Validation
+
+Finally we get to the most important part, using the call graph to discover vulnerabilities. In our application security analysis, vulnerabilities are bucketed into three main types:
+
+    Technical Vulnerabilities: These encompass implementation-specific security flaws such as SQL Injection (SQLI), XML external entity (XXE) injection, Cross-site Scripting (XSS), Cross-site Request Forgery (CSRF), Leaking of secrets, and Server-side Request Forgery (SSRF).
+
+    Business Logic Flaws: These vulnerabilities arise from flaws in the application's logic. Examples include:
+        Price manipulation in e-commerce systems
+        Exploitation of coupon systems leading to incorrect pricing
+        Bypassing intended workflow sequences
+        Lack of rate limiting especially when interacting with external APIs (leading to excessive charges from providers)
+
+    Authentication/Authorization Issues: These stem from improper implementation of user authentication or access control mechanisms. Common subtypes include:
+        Insecure Direct Object Reference (IDOR)
+        Missing Function Level Access Control
+        Broken Session Management
+
+Each category requires distinct analysis techniques. Technical vulnerabilities often involve pattern matching and taint analysis, business logic flaws require understanding of intended application behavior, and authentication/authorization issues necessitate comprehensive flow analysis of user sessions and permissions. Some ways we find these bugs:
+
+    Static Rules: ZeroPath has a large set of static rules that detail vulnerable code patterns, which are then used to semantically search if a given codebase uses them. Using this we are able to detect many existing classes of issues.
+    Threat Modeling: Having ZeroPath comes up with attack scenario and verifies them by performing rigorous investigations of the code.
+    Software Composition Analysis (SCA): ZeroPath actively monitors dependencies used within your application for known vulnerabilities, and see if these dependencies' problems are exploitable from the outside.
+    Secret Scanning and Validation: ZeroPath also scans for secrets and performs validation on the secrets to ensure that they're valid and provides information about each discovered secret to help quickly rotate and enforce best practices.
+
+Our methodology for investigating business logic flaws and broken authentication vulnerabilities combines two AI techniques: Tree-of-Thoughts (ToT) and an adaptation of the ReAct framework.
+
+ToT enables multi-path reasoning, intermediate step evaluation, and outcome ranking. This improves our ability to explore complex vulnerability scenarios. The ReAct-inspired component enforces structured tool usage with explicit action justification, enhancing the rigor of our investigative process.
+
+By integrating these techniques, we've developed a framework that allows for comprehensive vulnerability assessment. ToT facilitates thorough scenario exploration, while the ReAct adaptation ensures methodical tool application. This approach has proven particularly effective in addressing the nuanced challenges presented by business logic and authentication vulnerabilities.
+
+To further enhance our validation process and ensure the exploitability of identified vulnerabilities, ZeroPath employs a Monte Carlo Tree Self-refine (MCTSr) algorithm. This approach, inspired by recent advancements in AI problem-solving, allows us to efficiently explore and verify complex technical attack vectors.
+Monte Carlo Tree Self-Refine (MCTSr)
+
+Our MCTSr implementation builds upon research from Shanghai Artificial Intelligence Laboratory, Fudan University, and collaborating institutions. Their work on solving International Mathematical Olympiad problems using Monte Carlo Tree Search and self-refinement techniques provided a foundation that we've adapted for cybersecurity applications. We've modified this approach to navigate the decision trees involved in verifying security vulnerabilities, allowing both for more efficient exploration of potential attack vectors and fewer false positives.
+
+The most important part of using MCTSr is defining a "win function". As a static analysis tool, our win function is implemented by an LLM that determines the chances that a hypothesized attack could work, and the severity of the problem.
+
+The particular verification agent we use is different for problems like SSTI, SQLi, XSS, and business logic issues. Generally, an agent is designed to pull in relevant information from previous stages, and consider all of the controls that could make an attack impractical. If the LLM investigator determines that a given attack is above a given practicality threshold, it's sent for the next stage, which is patch generation and tweaking.
+Patch Generation, Tweaking, and Integration
+
+After discovering your vulnerability, we do a first pass check to see if we can fix it safely. Some vulnerabilities, like hardcoded secrets and SSRF, often require redesign and are marked unpatchable.
+
+For issues deemed patchable, we leverage the data collected from earlier stages, leaning towards existing sanitization functions and minimal code modifications. Our validation process verifies vulnerability remediation, ensures syntactic correctness and functional preservation, and rescans to prevent new vulnerabilities. Patches failing validation undergo refinement.
+
+Deployment methods vary: manual scans allow direct user approval and application via pull requests, while PR scans automatically create pull requests for fixes.
+
+Vulnerability Fixed
+
+Syntax Correct
+
+Functionality Unchanged
+
+No New Vulnerabilities
+
+Manual Scan
+
+PR Scan
+
+Vulnerability Not Fixed
+
+Syntax Incorrect
+
+Functionality Changed
+
+New Vulnerabilities Found
+
+Patch Generated
+
+Check Patch
+
+Check Syntax
+
+Check Functionality
+
+Rescan for New Vulnerabilities
+
+Determine Scan Type
+
+Enable User to Apply Patch
+
+Create PR for User to Merge
+
+Create PR to Fix Vulnerability Automatically
+
+Send Back to Pipeline
+
+This code generation system supports multi-file, codebase-wide changes, incorporating techniques from AutoCodeRover. It integrates with PRs, allowing developers to refine patches using natural language commands. The system can implement complex modifications across multiple files, streamlining the development process without requiring manual coding for each adjustment.
+
+Natural Language PR Modification
+Security Insights and Team Collaboration
+
+Our tool also provides an (optional) centralized dashboard for managing application security across your organizations. It supports multi-user repository sharing, and provides visualization tools for security posture assessment and trend analysis.
+
+Users can access repository-specific views with customizable filtering options. This feature facilitates the prioritization of high-severity issues, enabling teams to focus on the most critical security concerns within their codebase. The platform integrates with GitHub and GitLab for seamless version control interaction, and also supports direct code base uploads via zip files for projects using other version control systems or none at all.

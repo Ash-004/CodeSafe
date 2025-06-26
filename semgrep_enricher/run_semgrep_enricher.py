@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 
 import os
 import subprocess
@@ -16,14 +16,14 @@ def run_semgrep_enricher(vulnerable_app_path, output_dir, graph_file):
         output_dir: Directory to store output files
         graph_file: Path to the augmented graph file to be enriched
     """
-    # Ensure paths are absolute
+    
     vulnerable_app_path = os.path.abspath(vulnerable_app_path)
     output_dir = os.path.abspath(output_dir)
     
-    # Ensure output directory exists
+    
     os.makedirs(output_dir, exist_ok=True)
     
-    # Copy the graph file to the output directory if it's not already there
+    
     graph_basename = os.path.basename(graph_file)
     output_graph_path = os.path.join(output_dir, graph_basename)
     
@@ -36,7 +36,7 @@ def run_semgrep_enricher(vulnerable_app_path, output_dir, graph_file):
             print(f"Error copying graph file: {e}")
             return False
     
-    # Run the Docker container
+    
     cmd = [
         "docker", "run", "--rm",
         "-v", f"{vulnerable_app_path}:/app/code:ro",
@@ -68,7 +68,7 @@ def main():
     
     args = parser.parse_args()
     
-    # Validate paths
+    
     if not os.path.isdir(args.app):
         print(f"Error: Application path {args.app} is not a valid directory")
         sys.exit(1)

@@ -1,1401 +1,290 @@
-securecode/
-├── .github/                      # GitHub related configs
-│   └── workflows/                # GitHub Actions workflows
-│       ├── ci.yml                # CI pipeline
-│       └── release.yml           # Release workflow
-├── backend/                      # Backend components
-│   ├── parser/                   # Code parsing components
-│   │   ├── __init__.py
-│   │   ├── ast_generator.py      # AST generation using tree-sitter
-│   │   ├── call_graph.py         # Call graph generation using networkx
-│   │   └── language/             # Language-specific parsers
-│   │       ├── __init__.py
-│   │       ├── python_parser.py  # Python-specific parsing
-│   │       └── js_parser.py      # JavaScript-specific parsing
-│   ├── scanner/                  # Vulnerability scanners
-│   │   ├── __init__.py
-│   │   ├── static_scanner.py     # Static rule scanner interface
-│   │   ├── scanners/             # Implementation of scanners
-│   │   │   ├── __init__.py
-│   │   │   ├── bandit_scanner.py # Bandit integration for Python
-│   │   │   ├── eslint_scanner.py # ESLint integration for JavaScript
-│   │   │   └── semgrep_scanner.py # Semgrep integration for both languages
-│   │   └── rules/                # Custom rules
-│   │       ├── python/           # Python-specific rules
-│   │       └── javascript/       # JavaScript-specific rules
-│   ├── sca/                      # Software Composition Analysis
-│   │   ├── __init__.py
-│   │   ├── dependency_scanner.py # Dependency scanner interface
-│   │   └── scanners/             # SCA implementations
-│   │       ├── __init__.py
-│   │       ├── safety_scanner.py # Safety for Python
-│   │       └── npm_scanner.py    # npm audit for JavaScript
-│   ├── llm/                      # LLM-based analysis
-│   │   ├── __init__.py
-│   │   ├── analyzer.py           # Main LLM analysis interface
-│   │   ├── tot.py                # Tree of Thoughts implementation
-│   │   ├── mctsr.py              # Monte Carlo Tree Self-refine
-│   │   ├── models.py             # LLM model handling
-│   │   └── prompts/              # LLM prompts
-│   │       ├── vulnerability_prompts.py  # Vulnerability detection prompts
-│   │       └── patch_prompts.py  # Patch generation prompts
-│   ├── patch/                    # Patch generation
-│   │   ├── __init__.py
-│   │   ├── generator.py          # Patch generator interface
-│   │   └── language/             # Language-specific patch generators
-│   │       ├── __init__.py
-│   │       ├── python_patcher.py # Python code transformation using libcst
-│   │       └── js_patcher.py     # JavaScript transformation using esprima/escodegen
-│   ├── github/                   # GitHub integration
-│   │   ├── __init__.py
-│   │   ├── integrator.py         # GitHub API interaction
-│   │   ├── pr_scanner.py         # PR scanning logic
-│   │   └── webhook_handler.py    # GitHub webhook handling
-│   ├── db/                       # Database modules
-│   │   ├── __init__.py
-│   │   ├── models.py             # SQLAlchemy models
-│   │   └── operations.py         # Database operations
-│   └── core/                     # Core functionality
-│       ├── __init__.py
-│       ├── config.py             # Configuration handling
-│       ├── scan_manager.py       # Orchestrates the scanning process
-│       └── utils.py              # Utility functions
-├── frontend/                     # Frontend components
-│   ├── dashboard/                # Web dashboard
-│   │   ├── app.py                # Flask application
-│   │   ├── static/               # Static assets
-│   │   │   ├── css/              # CSS files (Tailwind)
-│   │   │   └── js/               # JavaScript files
-│   │   └── templates/            # HTML templates
-│   │       ├── base.html         # Base template
-│   │       ├── dashboard.html    # Main dashboard
-│   │       ├── vulnerabilities.html # Vulnerability details
-│   │       └── settings.html     # Settings page
-│   └── cli/                      # Command-line interface
-│       ├── __init__.py
-│       ├── commands.py           # CLI commands using click
-│       └── output.py             # Output formatting
-├── tests/                        # Test suite
-│   ├── unit/                     # Unit tests
-│   │   ├── parser/               # Parser tests
-│   │   ├── scanner/              # Scanner tests
-│   │   ├── llm/                  # LLM tests
-│   │   └── patch/                # Patch generator tests
-│   ├── integration/              # Integration tests
-│   └── fixtures/                 # Test fixtures
-│       ├── python/               # Python code samples
-│       └── javascript/           # JavaScript code samples
-├── docs/                         # Documentation
-│   ├── installation.md           # Installation guide
-│   ├── usage.md                  # Usage guide
-│   ├── api.md                    # API documentation
-│   └── contributing.md           # Contributing guide
-├── config/                       # Configuration files
-│   ├── default_config.yaml       # Default configuration
-│   └── rules/                    # Default rules
-│       ├── python_rules.yaml     # Python rules
-│       └── js_rules.yaml         # JavaScript rules
-├── scripts/                      # Utility scripts
-│   ├── install.sh                # Installation script
-│   └── benchmark.py              # Benchmarking script
-├── .gitignore                    # Git ignore file
-├── pyproject.toml                # Python package configuration
-├── setup.py                      # Package setup script
-├── requirements.txt              # Python dependencies
-├── package.json                  # Node.js dependencies
-├── README.md                     # Project README
-└── LICENSE                       # License file
-
-
-# Core Components Implementation Guide
-
-## 1. Parser Module
-
-The parser module converts Python and JavaScript code into Abstract Syntax Trees (ASTs) and generates call graphs.
-
-### AST Generator Implementation (`backend/parser/ast_generator.py`)
-
-```python
-import os
-from tree_sitter import Language, Parser
-from typing import Dict, Any, Optional
-
-class ASTGenerator:
-    def __init__(self):
-        # Load tree-sitter languages
-        Language.build_library(
-            'build/languages.so',
-            [
-                'vendor/tree-sitter-python',
-                'vendor/tree-sitter-javascript'
-            ]
-        )
-        self.py_language = Language('build/languages.so', 'python')
-        self.js_language = Language('build/languages.so', 'javascript')
-        
-        # Initialize parsers
-        self.py_parser = Parser()
-        self.py_parser.set_language(self.py_language)
-        
-        self.js_parser = Parser()
-        self.js_parser.set_language(self.js_language)
-    
-    def parse_file(self, file_path: str) -> Optional[Dict[str, Any]]:
-        """Parse a file and return its AST."""
-        if not os.path.exists(file_path):
-            return None
-            
-        with open(file_path, 'rb') as f:
-            content = f.read()
-            
-        file_ext = os.path.splitext(file_path)[1].lower()
-        
-        if file_ext == '.py':
-            tree = self.py_parser.parse(content)
-            return {
-                'path': file_path,
-                'language': 'python',
-                'ast': tree,
-                'content': content
-            }
-        elif file_ext in ['.js', '.jsx']:
-            tree = self.js_parser.parse(content)
-            return {
-                'path': file_path,
-                'language': 'javascript',
-                'ast': tree,
-                'content': content
-            }
-        else:
-            return None
-```
-
-### Call Graph Generator (`backend/parser/call_graph.py`)
-
-```python
-import networkx as nx
-from typing import Dict, Any, List
-
-class CallGraphGenerator:
-    def __init__(self):
-        self.graph = nx.DiGraph()
-    
-    def build_from_ast(self, ast_data: Dict[str, Any]) -> nx.DiGraph:
-        """Build a call graph from an AST."""
-        language = ast_data['language']
-        ast = ast_data['ast']
-        file_path = ast_data['path']
-        
-        if language == 'python':
-            self._process_python_ast(ast, file_path)
-        elif language == 'javascript':
-            self._process_javascript_ast(ast, file_path)
-            
-        return self.graph
-    
-    def _process_python_ast(self, ast, file_path):
-        # Extract functions, methods, and their calls
-        # Implementation details for Python AST traversal
-        pass
-        
-    def _process_javascript_ast(self, ast, file_path):
-        # Extract functions, methods, and their calls
-        # Implementation details for JavaScript AST traversal
-        pass
-    
-    def enrich_graph(self, metadata: Dict[str, Any]):
-        """Enrich the call graph with additional metadata."""
-        # Add HTTP endpoints, auth decorators, etc.
-        pass
-```
-
-## 2. Scanner Module
-
-The scanner module leverages existing tools to detect technical vulnerabilities.
-
-### Static Scanner Interface (`backend/scanner/static_scanner.py`)
-
-```python
-from abc import ABC, abstractmethod
-from typing import List, Dict, Any
-
-class StaticScanner(ABC):
-    """Base class for static code scanners."""
-    
-    @abstractmethod
-    def scan_file(self, file_path: str) -> List[Dict[str, Any]]:
-        """Scan a single file for vulnerabilities."""
-        pass
-    
-    @abstractmethod
-    def scan_files(self, file_paths: List[str]) -> List[Dict[str, Any]]:
-        """Scan multiple files for vulnerabilities."""
-        pass
-```
-
-### Bandit Scanner for Python (`backend/scanner/scanners/bandit_scanner.py`)
-
-```python
-import subprocess
-import json
-from typing import List, Dict, Any
-from ..static_scanner import StaticScanner
-
-class BanditScanner(StaticScanner):
-    """Integration with Bandit for Python vulnerability scanning."""
-    
-    def scan_file(self, file_path: str) -> List[Dict[str, Any]]:
-        """Scan a single Python file using Bandit."""
-        return self.scan_files([file_path])
-    
-    def scan_files(self, file_paths: List[str]) -> List[Dict[str, Any]]:
-        """Scan multiple Python files using Bandit."""
-        if not file_paths:
-            return []
-            
-        cmd = ['bandit', '-f', 'json', '-r'] + file_paths
-        
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True)
-            output = json.loads(result.stdout)
-            
-            vulnerabilities = []
-            for result in output.get('results', []):
-                vulnerabilities.append({
-                    'file': result['filename'],
-                    'line': result['line_number'],
-                    'type': result['test_id'],
-                    'severity': result['issue_severity'],
-                    'message': result['issue_text'],
-                    'technical': True
-                })
-                
-            return vulnerabilities
-        except Exception as e:
-            print(f"Error running Bandit: {e}")
-            return []
-```
-
-## 3. LLM Analyzer Module
-
-The LLM Analyzer uses Tree of Thoughts and Monte Carlo Tree Self-refine for complex vulnerability detection.
-
-### LLM Analyzer Interface (`backend/llm/analyzer.py`)
-
-```python
-import networkx as nx
-from typing import Dict, Any, List
-
-class LLMAnalyzer:
-    """Analyzes code for business logic and authentication vulnerabilities using LLMs."""
-    
-    def __init__(self, model_path=None):
-        # Initialize LLM model
-        self.model = self._load_model(model_path)
-        
-    def _load_model(self, model_path):
-        # Load the LLM model (e.g., CodeLlama-7B)
-        # Implementation depends on the specific LLM framework used
-        pass
-    
-    def analyze(self, ast_data: Dict[str, Any], call_graph: nx.DiGraph) -> List[Dict[str, Any]]:
-        """Analyze code for vulnerabilities using LLM."""
-        vulnerabilities = []
-        
-        # Generate attack scenarios using Tree of Thoughts
-        attack_scenarios = self._generate_attack_scenarios(ast_data, call_graph)
-        
-        # Validate exploitability using Monte Carlo Tree Self-refine
-        for scenario in attack_scenarios:
-            if self._validate_exploitability(scenario, call_graph):
-                vulnerabilities.append({
-                    'file': scenario['file'],
-                    'line': scenario['line'],
-                    'type': scenario['type'],
-                    'severity': scenario['severity'],
-                    'message': scenario['message'],
-                    'technical': False
-                })
-                
-        return vulnerabilities
-    
-    def _generate_attack_scenarios(self, ast_data, call_graph):
-        # Use Tree of Thoughts to generate potential attack scenarios
-        # Implementation details for ToT
-        pass
-    
-    def _validate_exploitability(self, scenario, call_graph):
-        # Use Monte Carlo Tree Self-refine to validate exploitability
-        # Implementation details for MCTSr
-        pass
-```
-
-### Tree of Thoughts Implementation (`backend/llm/tot.py`)
-
-```python
-from typing import Dict, Any, List
-
-class TreeOfThoughts:
-    """Implements Tree of Thoughts for generating attack scenarios."""
-    
-    def __init__(self, model):
-        self.model = model
-    
-    def explore(self, code_context: Dict[str, Any], max_depth=3, beam_width=5) -> List[Dict[str, Any]]:
-        """Explore attack scenarios using Tree of Thoughts."""
-        # Initial thoughts based on code context
-        initial_thoughts = self._generate_initial_thoughts(code_context)
-        
-        # Track all explored paths
-        all_paths = []
-        
-        # Explore each initial thought
-        for thought in initial_thoughts[:beam_width]:
-            paths = self._explore_thought(thought, code_context, 1, max_depth, beam_width)
-            all_paths.extend(paths)
-        
-        # Convert the most promising paths to attack scenarios
-        scenarios = self._paths_to_scenarios(all_paths, code_context)
-        return scenarios
-    
-    def _generate_initial_thoughts(self, code_context):
-        # Generate initial thoughts about potential vulnerabilities
-        # Use LLM prompt to generate thoughts
-        pass
-    
-    def _explore_thought(self, thought, code_context, current_depth, max_depth, beam_width):
-        # Recursively explore thoughts up to max_depth
-        pass
-    
-    def _paths_to_scenarios(self, paths, code_context):
-        # Convert paths to concrete attack scenarios
-        pass
-```
-
-## 4. Patch Generator Module
-
-The Patch Generator creates fixes for detected vulnerabilities.
-
-### Patch Generator Interface (`backend/patch/generator.py`)
-
-```python
-from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional
-
-class PatchGenerator(ABC):
-    """Base class for patch generators."""
-    
-    @abstractmethod
-    def generate_patch(self, vulnerability: Dict[str, Any], file_content: str) -> Optional[str]:
-        """Generate a patch for a vulnerability."""
-        pass
-```
-
-### Python Patch Generator (`backend/patch/language/python_patcher.py`)
-
-```python
-import libcst as cst
-from typing import Dict, Any, Optional
-from ..generator import PatchGenerator
-
-class PythonPatcher(PatchGenerator):
-    """Generates patches for Python code using libcst."""
-    
-    def generate_patch(self, vulnerability: Dict[str, Any], file_content: str) -> Optional[str]:
-        """Generate a patch for a Python vulnerability."""
-        vuln_type = vulnerability['type']
-        line = vulnerability['line']
-        
-        # Parse the file content
-        try:
-            module = cst.parse_module(file_content)
-            
-            # Apply transformation based on vulnerability type
-            if vuln_type == 'sql_injection':
-                transformed_module = self._fix_sql_injection(module, line)
-            elif vuln_type == 'xss':
-                transformed_module = self._fix_xss(module, line)
-            # Add more vulnerability type handlers
-            else:
-                # Use LLM to generate a fix for unknown vulnerability types
-                transformed_module = self._fix_with_llm(module, vulnerability)
-                
-            # Return the modified code
-            return transformed_module.code
-        except Exception as e:
-            print(f"Error generating patch: {e}")
-            return None
-    
-    def _fix_sql_injection(self, module, line):
-        # Transform code to fix SQL injection
-        # Use libcst to modify the AST
-        pass
-    
-    def _fix_xss(self, module, line):
-        # Transform code to fix XSS
-        pass
-    
-    def _fix_with_llm(self, module, vulnerability):
-        # Use LLM to generate a fix for complex vulnerabilities
-        pass
-```
-
-## 5. GitHub Integration
-
-The GitHub Integrator handles PR scans and fix submissions.
-
-### GitHub Integrator (`backend/github/integrator.py`)
-
-```python
-from github import Github
-import os
-from typing import List, Dict, Any
-
-class GitHubIntegrator:
-    """Handles GitHub integration for scanning PRs and submitting fixes."""
-    
-    def __init__(self, token=None):
-        self.token = token or os.environ.get('GITHUB_TOKEN')
-        self.github = Github(self.token)
-    
-    def get_pr_files(self, repo_name: str, pr_number: int) -> List[Dict[str, Any]]:
-        """Get the files modified in a PR."""
-        repo = self.github.get_repo(repo_name)
-        pr = repo.get_pull(pr_number)
-        
-        files = []
-        for file in pr.get_files():
-            files.append({
-                'filename': file.filename,
-                'status': file.status,
-                'additions': file.additions,
-                'deletions': file.deletions,
-                'raw_url': file.raw_url
-            })
-            
-        return files
-    
-    def submit_fix_pr(self, repo_name: str, branch_name: str, 
-                      base_branch: str, title: str, body: str, 
-                      file_changes: Dict[str, str]) -> Dict[str, Any]:
-        """Submit a PR with fixes."""
-        repo = self.github.get_repo(repo_name)
-        
-        # Create a new branch
-        base_ref = repo.get_git_ref(f"heads/{base_branch}")
-        repo.create_git_ref(f"refs/heads/{branch_name}", base_ref.object.sha)
-        
-        # Commit changes to each file
-        for file_path, new_content in file_changes.items():
-            try:
-                file = repo.get_contents(file_path, ref=branch_name)
-                repo.update_file(
-                    file_path,
-                    f"Fix security vulnerability in {file_path}",
-                    new_content,
-                    file.sha,
-                    branch=branch_name
-                )
-            except Exception as e:
-                # File doesn't exist, create it
-                repo.create_file(
-                    file_path,
-                    f"Add {file_path} with security fix",
-                    new_content,
-                    branch=branch_name
-                )
-        
-        # Create the PR
-        pr = repo.create_pull(
-            title=title,
-            body=body,
-            base=base_branch,
-            head=branch_name
-        )
-        
-        return {
-            'url': pr.html_url,
-            'number': pr.number,
-            'id': pr.id
-        }
-```
-
-## 6. Database Module
-
-The Database Module stores scan results and metadata.
-
-### Database Models (`backend/db/models.py`)
-
-```python
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import relationship
-import datetime
-
-Base = declarative_base()
-
-class Scan(Base):
-    """Represents a scan session."""
-    __tablename__ = 'scans'
-    
-    id = Column(Integer, primary_key=True)
-    repository = Column(String, nullable=False)
-    branch = Column(String, nullable=False)
-    pr_number = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
-    completed_at = Column(DateTime, nullable=True)
-    
-    vulnerabilities = relationship("Vulnerability", back_populates="scan")
-
-class Vulnerability(Base):
-    """Represents a detected vulnerability."""
-    __tablename__ = 'vulnerabilities'
-    
-    id = Column(Integer, primary_key=True)
-    scan_id = Column(Integer, ForeignKey('scans.id'))
-    file_path = Column(String, nullable=False)
-    line_number = Column(Integer, nullable=False)
-    vulnerability_type = Column(String, nullable=False)
-    severity = Column(String, nullable=False)
-    message = Column(Text, nullable=False)
-    technical = Column(Boolean, default=True)
-    fixed = Column(Boolean, default=False)
-    fix_pr_number = Column(Integer, nullable=True)
-    
-    scan = relationship("Scan", back_populates="vulnerabilities")
-
-class ASTCache(Base):
-    """Cache for ASTs to speed up PR scans."""
-    __tablename__ = 'ast_cache'
-    
-    id = Column(Integer, primary_key=True)
-    file_path = Column(String, nullable=False, unique=True)
-    language = Column(String, nullable=False)
-    hash = Column(String, nullable=False)
-    ast_data = Column(Text, nullable=False)  # Serialized AST
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
-```
-
-## 7. Core Scan Manager
-
-The Scan Manager orchestrates the entire scanning process.
-
-### Scan Manager (`backend/core/scan_manager.py`)
-
-```python
-from typing import Dict, Any, List, Optional
-import os
-from ..parser.ast_generator import ASTGenerator
-from ..parser.call_graph import CallGraphGenerator
-from ..scanner.scanners.bandit_scanner import BanditScanner
-from ..scanner.scanners.eslint_scanner import ESLintScanner
-from ..scanner.scanners.semgrep_scanner import SemgrepScanner
-from ..sca.scanners.safety_scanner import SafetyScanner
-from ..sca.scanners.npm_scanner import NPMScanner
-from ..llm.analyzer import LLMAnalyzer
-from ..patch.language.python_patcher import PythonPatcher
-from ..patch.language.js_patcher import JSPatcher
-from ..db.operations import store_scan_results
-from ..github.integrator import GitHubIntegrator
-
-class ScanManager:
-    """Orchestrates the scanning process."""
-    
-    def __init__(self, config: Dict[str, Any]):
-        self.config = config
-        self.ast_generator = ASTGenerator()
-        self.call_graph_generator = CallGraphGenerator()
-        
-        # Initialize scanners
-        self.python_scanner = BanditScanner()
-        self.js_scanner = ESLintScanner()
-        self.semgrep_scanner = SemgrepScanner()
-        
-        # Initialize SCA scanners
-        self.python_sca = SafetyScanner()
-        self.js_sca = NPMScanner()
-        
-        # Initialize LLM analyzer
-        self.llm_analyzer = LLMAnalyzer(model_path=config.get('llm_model_path'))
-        
-        # Initialize patch generators
-        self.python_patcher = PythonPatcher()
-        self.js_patcher = JSPatcher()
-        
-        # Initialize GitHub integrator
-        self.github = GitHubIntegrator(token=config.get('github_token'))
-    
-    def scan_pr(self, repo_name: str, pr_number: int) -> Dict[str, Any]:
-        """Scan a GitHub Pull Request."""
-        # Get PR files
-        pr_files = self.github.get_pr_files(repo_name, pr_number)
-        
-        # Filter for supported file types
-        supported_files = [f for f in pr_files if self._is_supported_file(f['filename'])]
-        
-        # Download files
-        local_files = self._download_files(supported_files)
-        
-        # Perform scan
-        return self._scan_files(local_files, repo_name=repo_name, pr_number=pr_number)
-    
-    def scan_directory(self, directory: str, repo_name: Optional[str] = None) -> Dict[str, Any]:
-        """Scan a local directory."""
-        # Collect all supported files
-        files = []
-        for root, _, filenames in os.walk(directory):
-            for filename in filenames:
-                if self._is_supported_file(filename):
-                    file_path = os.path.join(root, filename)
-                    files.append(file_path)
-        
-        # Perform scan
-        return self._scan_files(files, repo_name=repo_name)
-    
-    def _scan_files(self, files, repo_name=None, pr_number=None):
-        """Core scanning logic for files."""
-        # Create scan record
-        scan_id = self._create_scan_record(repo_name, pr_number)
-        
-        # Parse files to ASTs
-        asts = {}
-        for file_path in files:
-            ast_data = self.ast_generator.parse_file(file_path)
-            if ast_data:
-                asts[file_path] = ast_data
-        
-        # Generate call graphs
-        call_graph = self.call_graph_generator.build_from_asts(list(asts.values()))
-        
-        # Run static scanners
-        technical_vulnerabilities = self._run_static_scanners(files)
-        
-        # Run SCA
-        dependency_vulnerabilities = self._run_sca(repo_name or os.path.dirname(files[0]))
-        
-        # Run LLM analysis
-        logic_vulnerabilities = self._run_llm_analysis(asts, call_graph)
-        
-        # Combine vulnerabilities
-        all_vulnerabilities = (
-            technical_vulnerabilities + 
-            dependency_vulnerabilities + 
-            logic_vulnerabilities
-        )
-        
-        # Store results
-        store_scan_results(scan_id, all_vulnerabilities)
-        
-        # Generate patches if configured
-        if self.config.get('auto_generate_patches', False):
-            self._generate_patches(all_vulnerabilities, asts)
-        
-        # Submit PR with fixes if configured
-        if (self.config.get('auto_submit_fixes', False) and 
-            repo_name and 
-            pr_number and
-            self.patches):
-            self._submit_fix_pr(repo_name, pr_number, self.patches)
-        
-        return {
-            'scan_id': scan_id,
-            'vulnerabilities': all_vulnerabilities,
-            'statistics': {
-                'total': len(all_vulnerabilities),
-                'by_severity': self._count_by_severity(all_vulnerabilities),
-                'by_type': self._count_by_type(all_vulnerabilities)
-            }
-        }
-    
-    def _is_supported_file(self, filename):
-        """Check if file type is supported."""
-        ext = os.path.splitext(filename)[1].lower()
-        return ext in ['.py', '.js', '.jsx']
-    
-    def _download_files(self, files):
-        """Download PR files for scanning."""
-        # Implementation for downloading files
-        pass
-    
-    def _create_scan_record(self, repo_name, pr_number):
-        """Create a record for this scan in the database."""
-        # Implementation for creating scan record
-        pass
-    
-    def _run_static_scanners(self, files):
-        """Run static scanners on files."""
-        vulnerabilities = []
-        
-        # Group files by language
-        python_files = [f for f in files if f.endswith('.py')]
-        js_files = [f for f in files if f.endswith(('.js', '.jsx'))]
-        
-        # Run language-specific scanners
-        if python_files:
-            vulnerabilities.extend(self.python_scanner.scan_files(python_files))
-        if js_files:
-            vulnerabilities.extend(self.js_scanner.scan_files(js_files))
-        
-        # Run Semgrep for all files
-        vulnerabilities.extend(self.semgrep_scanner.scan_files(files))
-        
-        return vulnerabilities
-    
-    def _run_sca(self, directory):
-        """Run Software Composition Analysis."""
-        vulnerabilities = []
-        
-        # Check for Python dependencies
-        if os.path.exists(os.path.join(directory, 'requirements.txt')):
-            vulnerabilities.extend(self.python_sca.scan_directory(directory))
-        
-        # Check for JavaScript dependencies
-        if os.path.exists(os.path.join(directory, 'package.json')):
-            vulnerabilities.extend(self.js_sca.scan_directory(directory))
-        
-        return vulnerabilities
-    
-    def _run_llm_analysis(self, asts, call_graph):
-        """Run LLM analysis for business logic vulnerabilities."""
-        vulnerabilities = []
-        
-        for file_path, ast_data in asts.items():
-            file_vulnerabilities = self.llm_analyzer.analyze(ast_data, call_graph)
-            vulnerabilities.extend(file_vulnerabilities)
-        
-        return vulnerabilities
-    
-    def _generate_patches(self, vulnerabilities, asts):
-        """Generate patches for vulnerabilities."""
-        self.patches = {}
-        
-        for vuln in vulnerabilities:
-            file_path = vuln['file']
-            if file_path not in asts:
-                continue
-                
-            ast_data = asts[file_path]
-            language = ast_data['language']
-            content = ast_data['content'].decode('utf-8')
-            
-            if language == 'python':
-                patch = self.python_patcher.generate_patch(vuln, content)
-            elif language == 'javascript':
-                patch = self.js_patcher.generate_patch(vuln, content)
-            else:
-                continue
-                
-            if patch:
-                if file_path not in self.patches:
-                    self.patches[file_path] = patch
-                else:
-                    # Multiple vulnerabilities in the same file
-                    # This is simplified; a real implementation would need to merge patches
-                    self.patches[file_path] = patch
-    
-    def _submit_fix_pr(self, repo_name, pr_number, patches):
-        """Submit a PR with fixes."""
-        # Get PR details for the base branch
-        pr_files = self.github.get_pr_files(repo_name, pr_number)
-        repo = self.github.github.get_repo(repo_name)
-        pr = repo.get_pull(pr_number)
-        base_branch = pr.base.ref
-        
-        # Create a branch name for fixes
-        branch_name = f"securecode-fixes-pr-{pr_number}"
-        
-        # Prepare PR title and body
-        title = f"🛡️ SecureCode: Security vulnerability fixes for PR #{pr_number}"
-        body = f"""
-        ## 🔒 SecureCode Automated Security Fixes
-        
-        This PR addresses security vulnerabilities found in PR #{pr_number}.
-        
-        ### Vulnerabilities Fixed:
-        
-        {self._format_vulnerabilities_for_pr(patches.keys())}
-        
-        To customize these fixes, you can comment on this PR with `@securecode-ai modify [file] [description]`.
-        """
-        
-        # Submit the PR
-        return self.github.submit_fix_pr(
-            repo_name=repo_name,
-            branch_name=branch_name,
-            base_branch=base_branch,
-            title=title,
-            body=body,
-            file_changes=patches
-        )
-    
-    def _format_vulnerabilities_for_pr(self, file_paths):
-        """Format vulnerabilities for PR description."""
-        formatted = ""
-        for file_path in file_paths:
-            formatted += f"- `{file_path}`: Security issues fixed\n"
-        return formatted
-    
-    def _count_by_severity(self, vulnerabilities):
-        """Count vulnerabilities by severity level."""
-        counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
-        for vuln in vulnerabilities:
-            severity = vuln['severity'].lower()
-            if severity in counts:
-                counts[severity] += 1
-        return counts
-    
-    def _count_by_type(self, vulnerabilities):
-        """Count vulnerabilities by type."""
-        counts = {}
-        for vuln in vulnerabilities:
-            vuln_type = vuln['type']
-            if vuln_type not in counts:
-                counts[vuln_type] = 0
-            counts[vuln_type] += 1
-        return counts
-
-
-
-        # Monte Carlo Tree Self-refine Implementation (`backend/llm/mctsr.py`)
-
-```python
-import random
-from typing import Dict, Any, List, Tuple
-import networkx as nx
-
-class MCTSr:
-    """Monte Carlo Tree Self-refine for validating vulnerability exploitability."""
-    
-    def __init__(self, model, call_graph: nx.DiGraph):
-        self.model = model
-        self.call_graph = call_graph
-        
-    def validate(self, attack_scenario: Dict[str, Any], simulation_count: int = 20) -> Tuple[bool, float]:
-        """
-        Validate if an attack scenario is exploitable.
-        
-        Args:
-            attack_scenario: The attack scenario to validate
-            simulation_count: Number of simulations to run
-            
-        Returns:
-            Tuple of (is_exploitable, confidence_score)
-        """
-        # Extract relevant information from the attack scenario
-        entry_point = attack_scenario['entry_point']
-        target = attack_scenario['target']
-        attack_type = attack_scenario['type']
-        
-        # Find all paths from entry point to target
-        try:
-            all_paths = list(nx.all_simple_paths(
-                self.call_graph, 
-                source=entry_point, 
-                target=target
-            ))
-        except (nx.NetworkXNoPath, nx.NodeNotFound):
-            return False, 0.0
-        
-        if not all_paths:
-            return False, 0.0
-            
-        # Score each path
-        path_scores = []
-        for path in all_paths:
-            path_score = self._simulate_path(path, attack_type, simulation_count)
-            path_scores.append(path_score)
-            
-        # If any path is exploitable with high confidence, the vulnerability is real
-        max_score = max(path_scores) if path_scores else 0
-        is_exploitable = max_score > 0.7  # Threshold for exploitability
-        
-        return is_exploitable, max_score
-    
-    def _simulate_path(self, path: List[str], attack_type: str, simulation_count: int) -> float:
-        """Simulate exploitation attempts along a path."""
-        successful_simulations = 0
-        
-        for _ in range(simulation_count):
-            # Generate a simulation scenario
-            simulation = self._generate_simulation(path, attack_type)
-            
-            # Evaluate if the simulation is successful
-            if self._evaluate_simulation(simulation):
-                successful_simulations += 1
-                
-        return successful_simulations / simulation_count
-    
-    def _generate_simulation(self, path: List[str], attack_type: str) -> Dict[str, Any]:
-        """Generate a simulation scenario for a path."""
-        # Extract nodes (functions/methods) along the path
-        nodes = [self.call_graph.nodes[node] for node in path]
-        
-        # Generate potential input values based on attack type
-        if attack_type == 'sql_injection':
-            payload = "' OR 1=1 --"
-        elif attack_type == 'xss':
-            payload = "<script>alert('XSS')</script>"
-        elif attack_type == 'command_injection':
-            payload = "; cat /etc/passwd"
-        else:
-            # Generate a generic payload for other types
-            payload = "MALICIOUS_INPUT"
-            
-        # Create a simulation scenario
-        simulation = {
-            'path': path,
-            'nodes': nodes,
-            'payload': payload,
-            'attack_type': attack_type
-        }
-        
-        return simulation
-    
-    def _evaluate_simulation(self, simulation: Dict[str, Any]) -> bool:
-        """
-        Evaluate if a simulation successfully exploits the vulnerability.
-        Uses the LLM to evaluate the simulation.
-        """
-        # Construct a prompt for the LLM to evaluate the simulation
-        prompt = self._construct_evaluation_prompt(simulation)
-        
-        # Get the LLM's response
-        response = self._get_llm_response(prompt)
-        
-        # Parse the response to determine if the simulation is successful
-        return self._parse_evaluation_response(response)
-    
-    def _construct_evaluation_prompt(self, simulation: Dict[str, Any]) -> str:
-        """Construct a prompt for the LLM to evaluate the simulation."""
-        path_str = " -> ".join(simulation['path'])
-        
-        prompt = f"""
-        You are a security expert evaluating an attack simulation for a potential vulnerability.
-        
-        Attack type: {simulation['attack_type']}
-        Payload: {simulation['payload']}
-        Execution path: {path_str}
-        
-        For each function in the path, analyze if the payload would be:
-        1. Blocked or sanitized
-        2. Passed through unchanged
-        3. Used in a vulnerable way
-        
-        Consider security controls like:
-        - Input validation
-        - Parameterized queries
-        - Escaping functions
-        - Authentication checks
-        - Authorization checks
-        
-        Based on the path details, would the attack succeed? Answer YES or NO, followed by your reasoning.
-        """
-        
-        return prompt
-    
-    def _get_llm_response(self, prompt: str) -> str:
-        """Get the LLM's response to a prompt."""
-        # Implementation depends on the specific LLM framework used
-        # This is a simplified example
-        response = self.model.generate(prompt)
-        return response
-    
-    def _parse_evaluation_response(self, response: str) -> bool:
-        """Parse the LLM's response to determine if the simulation is successful."""
-        # Simple parsing logic - check if the response starts with "YES"
-        return response.strip().upper().startswith("YES")
-```
-
-# LLM Prompts for Vulnerability Detection (`backend/llm/prompts/vulnerability_prompts.py`)
-
-```python
-# Base prompt template for vulnerability detection
-VULNERABILITY_BASE_PROMPT = """
-You are a security expert analyzing code for potential vulnerabilities. Your task is to identify security issues in the following code:
-
-{code}
-
-Analyze this code for the following types of vulnerabilities:
-1. Injection vulnerabilities (SQL, NoSQL, Command, etc.)
-2. Cross-site scripting (XSS)
-3. Authentication flaws
-4. Authorization issues
-5. Sensitive data exposure
-6. Missing security controls
-7. Business logic flaws
-8. Insecure deserialization
-9. Using components with known vulnerabilities
-10. Insufficient logging and monitoring
-
-For each vulnerability you find, provide:
-- The type of vulnerability
-- The location (line number)
-- Why it's vulnerable
-- The potential impact
-- A suggested fix
-
-Be thorough but avoid false positives. Focus on real security issues.
-"""
-
-# Prompt template for Tree of Thoughts initial thoughts
-TOT_INITIAL_THOUGHTS_PROMPT = """
-You are a security expert analyzing code for potential attack vectors. Your goal is to think of different ways an attacker might exploit the following code:
-
-{code}
-
-Generate 5 distinct initial thoughts about potential security weaknesses. For each thought:
-1. Identify a specific part of the code that might be vulnerable
-2. Describe what type of security issue it might have
-3. Explain your reasoning
-
-Be creative and thorough. Consider both obvious and non-obvious attack vectors.
-"""
-
-# Prompt template for Tree of Thoughts exploration
-TOT_EXPLORATION_PROMPT = """
-You are continuing to analyze this potential security weakness:
-
-Code:
-{code}
-
-Initial thought:
-{thought}
-
-Explore this thought further by considering:
-1. How specifically could an attacker exploit this?
-2. What inputs or conditions would be needed?
-3. What would be the impact if exploited?
-4. Are there any security controls that might prevent this attack?
-5. How could an attacker bypass those controls?
-
-Provide 3 different directions to explore this potential vulnerability further.
-"""
-
-# Prompt for attack scenario generation
-ATTACK_SCENARIO_PROMPT = """
-Based on the code analysis, create a concrete attack scenario for the following potential vulnerability:
-
-Code location: {file_path}:{line_number}
-Vulnerability type: {vulnerability_type}
-Code snippet:
-{code_snippet}
-
-Provide a detailed attack scenario including:
-1. The entry point (e.g., API endpoint, user input)
-2. The specific malicious input or action
-3. How the input would flow through the application
-4. What security controls it would bypass
-5. The ultimate impact
-
-Be specific and technical. This scenario will be used to validate if the vulnerability is exploitable.
-"""
-
-# Prompt for business logic vulnerability detection
-BUSINESS_LOGIC_PROMPT = """
-Analyze the following code for business logic vulnerabilities:
-
-{code}
-
-Focus specifically on:
-1. Missing or incorrect access controls
-2. Race conditions
-3. Insecure direct object references
-4. Function-level authorization issues
-5. Insufficient validation of business rules
-6. Logical flaws in multi-step processes
-7. Abuse of functionality
-
-Remember that business logic vulnerabilities often span multiple functions or files. Consider the interactions between different parts of the code and potential edge cases that developers might have overlooked.
-"""
-
-# Prompt for authentication vulnerability detection
-AUTHENTICATION_PROMPT = """
-Analyze the following authentication-related code for security vulnerabilities:
-
-{code}
-
-Focus specifically on:
-1. Weak password policies
-2. Insecure credential storage
-3. Session management issues
-4. Missing or weak multi-factor authentication
-5. Improper JWT handling
-6. Authentication bypass possibilities
-7. Account enumeration vulnerabilities
-8. Default or hardcoded credentials
-
-Consider how an attacker might attempt to bypass or break the authentication mechanisms.
-"""
-```
-
-# LLM Prompts for Patch Generation (`backend/llm/prompts/patch_prompts.py`)
-
-```python
-# Base prompt for generating patches
-PATCH_BASE_PROMPT = """
-You are a security expert tasked with fixing a vulnerability in the following code:
-
-Vulnerability type: {vulnerability_type}
-Severity: {severity}
-File: {file_path}
-Line: {line_number}
-
-Code:
-```{language}
-{code}
-```
-
-Description of the vulnerability:
-{vulnerability_description}
-
-Generate a secure patch for this vulnerability. Your patch should:
-1. Fix the security issue completely
-2. Preserve the original functionality
-3. Follow best practices and coding standards
-4. Be minimal (change only what is necessary to fix the issue)
-
-Provide the complete fixed code, highlighting the changes you made and explaining why they fix the vulnerability.
-"""
-
-# Prompt for SQL injection fixes
-SQL_INJECTION_PATCH_PROMPT = """
-You are a security expert tasked with fixing an SQL injection vulnerability in the following code:
-
-File: {file_path}
-Line: {line_number}
-
-Code:
-```{language}
-{code}
-```
-
-Fix this SQL injection vulnerability by:
-1. Using parameterized queries or prepared statements
-2. Avoiding string concatenation or interpolation for SQL queries
-3. If using an ORM, leveraging its safe query methods
-
-Provide the complete fixed code that eliminates the SQL injection risk while maintaining the original functionality.
-"""
-
-# Prompt for XSS fixes
-XSS_PATCH_PROMPT = """
-You are a security expert tasked with fixing a Cross-Site Scripting (XSS) vulnerability in the following code:
-
-File: {file_path}
-Line: {line_number}
-
-Code:
-```{language}
-{code}
-```
-
-Fix this XSS vulnerability by:
-1. Using appropriate output encoding for the context (HTML, JavaScript, CSS, etc.)
-2. Implementing Content Security Policy (CSP) if applicable
-3. Using framework-provided protection mechanisms
-4. Using safe templating systems that automatically escape output
-
-Provide the complete fixed code that eliminates the XSS risk while maintaining the original functionality.
-"""
-
-# Prompt for authorization fixes
-AUTHORIZATION_PATCH_PROMPT = """
-You are a security expert tasked with fixing an authorization vulnerability in the following code:
-
-File: {file_path}
-Line: {line_number}
-
-Code:
-```{language}
-{code}
-```
-
-Fix this authorization vulnerability by:
-1. Implementing proper access control checks
-2. Verifying user permissions before allowing access to resources
-3. Using role-based or attribute-based access control as appropriate
-4. Implementing the principle of least privilege
-
-Provide the complete fixed code that eliminates the authorization vulnerability while maintaining the original functionality.
-"""
-
-# Prompt for modifying generated patches based on user feedback
-PATCH_MODIFICATION_PROMPT = """
-You previously generated a security patch for a vulnerability:
-
-Original vulnerability:
-{vulnerability_description}
-
-Your proposed patch:
-```{language}
-{original_patch}
-```
-
-The user has requested the following modifications to your patch:
-{user_feedback}
-
-Update your patch to address the user's feedback while still ensuring that the security vulnerability is properly fixed. Be creative in finding a solution that satisfies both security requirements and the user's requests.
-
-Provide the complete modified patch and explain how it addresses both the security issue and the user's feedback.
-"""
-```
-
-# Model Integration for LLM (`backend/llm/models.py`)
-
-```python
-from typing import Optional, Dict, Any, List
-import os
-import json
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
-
-class LLMModel:
-    """Interface for LLM models."""
-    
-    def __init__(self, model_path: Optional[str] = None):
-        self.model_path = model_path or "codellama/CodeLlama-7b-hf"
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.max_length = 2048
-        self.tokenizer = None
-        self.model = None
-        
-    def load(self):
-        """Load the model and tokenizer."""
-        print(f"Loading model from {self.model_path}...")
-        
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_path)
-        self.model = AutoModelForCausalLM.from_pretrained(
-            self.model_path,
-            torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
-            device_map="auto" if self.device == "cuda" else None
-        )
-        
-        print(f"Model loaded successfully to {self.device}")
-        
-    def generate(self, prompt: str, max_length: Optional[int] = None) -> str:
-        """Generate text based on a prompt."""
-        if self.model is None or self.tokenizer is None:
-            self.load()
-            
-        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
-        
-        generate_params = {
-            "input_ids": inputs.input_ids,
-            "max_length": max_length or self.max_length,
-            "temperature": 0.7,
-            "top_p": 0.9,
-            "do_sample": True,
-            "pad_token_id": self.tokenizer.eos_token_id
-        }
-        
-        with torch.no_grad():
-            generated_ids = self.model.generate(**generate_params)
-            
-        response = self.tokenizer.decode(generated_ids[0], skip_special_tokens=True)
-        
-        # Extract only the generated part (excluding the prompt)
-        response = response[len(prompt):]
-        
-        return response.strip()
-    
-    def answer_questions(self, questions: List[str]) -> List[str]:
-        """Answer multiple questions in batch."""
-        answers = []
-        for question in questions:
-            answer = self.generate(question)
-            answers.append(answer)
-        return answers
-        
-    def analyze_code(self, code: str, prompt_template: str) -> Dict[str, Any]:
-        """Analyze code using a specific prompt template."""
-        full_prompt = prompt_template.format(code=code)
-        response = self.generate(full_prompt)
-        
-        # Parse the response to extract structured information
-        # This is a simplified example; actual parsing would be more complex
-        try:
-            vulnerabilities = []
-            sections = response.split("\n\n")
-            
-            current_vuln = {}
-            for section in sections:
-                if "Vulnerability:" in section:
-                    if current_vuln and "type" in current_vuln:
-                        vulnerabilities.append(current_vuln)
-                    current_vuln = {}
-                    vuln_type = section.split("Vulnerability:")[1].strip()
-                    current_vuln["type"] = vuln_type
-                elif "Line:" in section and current_vuln:
-                    line = section.split("Line:")[1].strip()
-                    try:
-                        current_vuln["line"] = int(line)
-                    except ValueError:
-                        current_vuln["line"] = 0
-                elif "Description:" in section and current_vuln:
-                    description = section.split("Description:")[1].strip()
-                    current_vuln["message"] = description
-                elif "Severity:" in section and current_vuln:
-                    severity = section.split("Severity:")[1].strip()
-                    current_vuln["severity"] = severity
-                    
-            # Add the last vulnerability if exists
-            if current_vuln and "type" in current_vuln:
-                vulnerabilities.append(current_vuln)
-                
-            return {
-                "vulnerabilities": vulnerabilities,
-                "raw_response": response
-            }
-        except Exception as e:
-            print(f"Error parsing LLM response: {e}")
-            return {
-                "vulnerabilities": [],
-                "raw_response": response,
-                "error": str(e)
-            }
-```
-
-# --- Potential Enhancements and Synergies ---
-
-While the initial plan separates traditional SAST/SCA from LLM-based analysis, several potential integrations could enhance the system's overall accuracy, context-awareness, and actionability:
-
-### 1. LLM Validation and Refinement of SAST Findings
-
-*   **Concept:** Feed findings from traditional SAST tools (Bandit, Semgrep, ESLint) into the LLM.
-*   **Process:** After the `ScanManager` runs static scanners, query the LLM with the finding details (code snippet, rule, line number).
-*   **Goal:** Utilize the LLM's contextual understanding to:
-    *   Reduce false positives by assessing exploitability within the surrounding code context.
-    *   Provide a more nuanced severity assessment than the generic rule severity.
-*   **Benefit:** Improves the accuracy and reliability of reported technical vulnerabilities.
-
-### 2. LLM-Powered Explanation & Remediation for SAST Findings
-
-*   **Concept:** Leverage the LLM to provide richer explanations and tailored fixes for confirmed SAST findings.
-*   **Process:** For vulnerabilities deemed valid (potentially after LLM validation), prompt the LLM with the finding and code context.
-*   **Goal:** Generate:
-    *   Detailed, context-specific explanations of how the vulnerability could be exploited in that particular code.
-    *   Minimal, secure code patches specific to the identified issue and coding style.
-*   **Benefit:** Enhances developer understanding and provides immediately actionable, high-quality remediation suggestions.
-
-### 3. Using SAST Findings as Hints for LLM Logic Analysis
-
-*   **Concept:** Use the locations flagged by traditional SAST tools as potential areas of interest to guide the LLM's deeper analysis.
-*   **Process:** Pass SAST findings (file path, line numbers associated with inputs, database calls, etc.) as input to the `LLMAnalyzer`'s Tree of Thoughts process.
-*   **Goal:** Focus the LLM's exploration for business logic or auth flaws on code sections already identified as potentially sensitive or risky by technical scanners.
-*   **Benefit:** Potentially increases the efficiency and effectiveness of discovering complex vulnerabilities by prioritizing the LLM's search space.
-
-### 4. Call Graph Enrichment with SAST Metadata
-
-*   **Concept:** Annotate the call graph generated by `CallGraphGenerator` with information derived from SAST scans.
-*   **Process:** After running static scanners, map findings to their corresponding function/method nodes in the call graph and add attributes (e.g., `sast_findings: ['B310', 'G402']`).
-*   **Goal:** Provide the LLM analysis (especially the MCTSr validation step) with richer contextual information directly embedded within the code structure representation.
-*   **Benefit:** Allows the LLM to consider the technical security posture of functions along a potential exploit path, potentially improving the accuracy of exploitability validation.
-
-### 5. LLM-Based Prioritization of Combined Findings
-
-*   **Concept:** Employ the LLM to perform a holistic prioritization of *all* detected vulnerabilities (SAST, SCA, LLM-logic) after all scans are complete.
-*   **Process:** Provide the combined list of findings, along with context (severity, type, LLM confidence scores), to the LLM with a specific prioritization prompt.
-*   **Goal:** Generate a unified, risk-based ranking of vulnerabilities, considering technical severity, potential business impact (from logic flaws), and exploitability confidence.
-*   **Benefit:** Helps users focus remediation efforts on the most critical issues across all detection methods.
-
-**Implementation Note:** These enhancements represent potential future directions. Implementing them would require careful design of prompts, modifications to the `ScanManager` and other components, and consideration of performance trade-offs (latency and cost of LLM calls).
+# ZeroPath-Style Vulnerability Detection System - Comprehensive Architecture Plan
+
+## System Overview
+
+This system is a multi-stage AI-powered static analysis security scanner that combines traditional pattern matching with advanced AI reasoning to detect vulnerabilities, business logic flaws, and authentication issues across multiple programming languages.
+
+## Core Architecture Components
+
+### 1. Infrastructure Layer
+- **Container Orchestration**: Kubernetes/Docker Swarm for scalable processing
+- **Message Queue**: Redis/RabbitMQ for job management and inter-service communication
+- **Database**: PostgreSQL for metadata, scan results, and configuration
+- **Cache Layer**: Redis for AST caching and session management
+- **File Storage**: S3-compatible storage for repository snapshots and artifacts
+- **Load Balancer**: NGINX/HAProxy for API gateway functionality
+
+### 2. API Gateway & Authentication
+- **REST API**: Main interface for dashboard, CLI, and webhook integrations
+- **GraphQL Endpoint**: For complex queries and real-time updates
+- **Authentication Service**: JWT-based auth with role-based access control
+- **Rate Limiting**: Per-user/organization API throttling
+- **Webhook Handler**: GitHub/GitLab webhook processing
+
+## Core Processing Pipeline
+
+### Stage 1: Repository Ingestion Module
+
+**Components:**
+- **Repository Fetcher**: Git clone/pull operations with credential management
+- **File System Scanner**: Directory traversal and file type detection
+- **Diff Analyzer**: For PR scans, identifies changed files and hunks
+- **Snapshot Manager**: Creates immutable snapshots of code states
+
+**Process Flow:**
+1. Receive scan trigger (manual/PR/scheduled)
+2. Authenticate and clone repository
+3. Create working snapshot
+4. Identify scan scope (full repo vs. changed files)
+5. Queue for application identification
+
+### Stage 2: Application Identification Engine
+
+**Components:**
+- **AI Agent Orchestrator**: Manages multiple specialized AI agents
+- **Directory Structure Analyzer**: Detects project boundaries and types
+- **Technology Stack Detector**: Identifies frameworks, languages, and dependencies
+- **Configuration Parser**: Reads build files, package manifests, and config files
+- **Metadata Extractor**: Collects authentication patterns, API endpoints, and architectural info
+
+**AI Agent Types:**
+- **Monorepo Detective**: Identifies multiple applications in single repository
+- **Framework Specialist**: Deep knowledge of specific frameworks (Django, Spring, Express, etc.)
+- **Architecture Analyzer**: Understands microservice patterns and service boundaries
+- **Security Feature Detector**: Identifies existing security controls and middleware
+
+**Process Flow:**
+1. Analyze directory structure and file patterns
+2. Deploy relevant AI agents based on detected technologies
+3. Generate application boundary maps
+4. Extract metadata for each identified application
+5. Create application context documents
+
+### Stage 3: AST Generation & Indexing System
+
+**Components:**
+- **Tree-Sitter Integration**: Multi-language parser with custom grammar support
+- **AST Cache Manager**: Intelligent caching with incremental updates
+- **Symbol Resolver**: Cross-reference resolution and import tracking
+- **Call Graph Builder**: Function/method invocation mapping
+- **Type Inference Engine**: Best-effort static type analysis
+
+**Language Support Architecture:**
+- **Grammar Registry**: Pluggable tree-sitter grammars
+- **Language Adapters**: Language-specific AST processing logic
+- **Custom Parser Extensions**: Support for domain-specific languages and frameworks
+
+**Indexing Strategy:**
+- **Node Indexing**: Fast lookup by node type, position, and attributes
+- **Symbol Table**: Global namespace and scope resolution
+- **Cross-Reference Index**: Import/export and dependency tracking
+- **Change Detection**: Efficient diff-based incremental parsing
+
+### Stage 4: Graph Enrichment Engine
+
+**Components:**
+- **Endpoint Discovery**: HTTP route and API endpoint identification
+- **Middleware Detector**: Security control and middleware chain analysis
+- **Authentication Flow Mapper**: Login/logout and session management tracking
+- **Authorization Pattern Analyzer**: Permission and access control detection
+- **Data Flow Tracer**: Input validation and sanitization tracking
+
+**Enrichment Process:**
+1. Identify external entry points (HTTP endpoints, CLI commands, etc.)
+2. Map middleware and security control chains
+3. Trace authentication and authorization flows
+4. Annotate nodes with security-relevant attributes
+5. Build comprehensive application flow graphs
+
+### Stage 5: Vulnerability Discovery System
+
+#### 5.1 Static Rule Engine
+**Components:**
+- **Rule Definition Parser**: YAML/JSON rule specification processor
+- **Pattern Matcher**: Semantic code pattern detection
+- **Rule Engine**: Fast pattern matching against enriched AST
+- **Custom Rule Builder**: UI for creating organization-specific rules
+
+**Rule Categories:**
+- **OWASP Top 10**: SQL injection, XSS, CSRF, etc.
+- **Language-Specific**: Framework vulnerabilities, unsafe functions
+- **Custom Patterns**: Organization-specific security requirements
+
+#### 5.2 AI-Powered Threat Modeling
+**Components:**
+- **Scenario Generator**: Creates potential attack scenarios
+- **Context Analyzer**: Understands application business logic
+- **Attack Vector Explorer**: Maps potential exploitation paths
+- **Impact Assessor**: Evaluates vulnerability severity and exploitability
+
+**AI Techniques:**
+- **Tree-of-Thoughts (ToT)**: Multi-path reasoning for complex scenarios
+- **ReAct Framework**: Structured investigation with explicit reasoning
+- **Chain-of-Thought**: Step-by-step vulnerability analysis
+
+#### 5.3 Software Composition Analysis (SCA)
+**Components:**
+- **Dependency Parser**: Extract package manifests and lock files
+- **Vulnerability Database**: CVE and security advisory integration
+- **License Checker**: Open source license compliance
+- **Update Advisor**: Dependency upgrade recommendations
+
+#### 5.4 Secret Detection & Validation
+**Components:**
+- **Pattern Scanner**: Regex and ML-based secret detection
+- **Entropy Analyzer**: High-entropy string identification
+- **Validation Service**: Live secret verification (API keys, tokens)
+- **False Positive Filter**: Context-aware filtering
+
+### Stage 6: Validation & Ranking System
+
+**Components:**
+- **Monte Carlo Tree Search (MCTS)**: Exploration of attack scenarios
+- **Self-Refine Algorithm**: Iterative improvement of vulnerability assessment
+- **Exploitability Scorer**: Machine learning-based exploit likelihood
+- **False Positive Classifier**: Historical data-trained FP detection
+
+**MCTS Implementation:**
+- **Selection**: Choose promising attack paths to explore
+- **Expansion**: Generate new potential attack vectors
+- **Simulation**: Evaluate attack feasibility using LLM judges
+- **Backpropagation**: Update path scores based on simulation results
+
+**Win Function Design:**
+- **Technical Feasibility**: Can the attack be executed?
+- **Impact Assessment**: What damage could result?
+- **Exploitability**: How easy is it to exploit?
+- **Context Awareness**: Does the application context make it practical?
+
+## Patch Generation System
+
+### Components:
+- **Vulnerability Fixer**: AI-powered patch generation
+- **Syntax Validator**: Language-specific syntax checking
+- **Functional Tester**: Behavior preservation verification
+- **Security Validator**: Ensures patch doesn't introduce new vulnerabilities
+- **Multi-file Coordinator**: Handles changes across multiple files
+
+### Process Flow:
+1. Analyze vulnerability context and surrounding code
+2. Generate candidate patches using code generation models
+3. Validate syntax and functional correctness
+4. Test patch doesn't introduce new security issues
+5. Create pull request or present for manual review
+
+## Integration Layer
+
+### Version Control Integration:
+- **GitHub App**: Native GitHub integration with checks API
+- **GitLab Integration**: Merge request automation
+- **Generic Git**: Support for self-hosted Git instances
+- **Webhook Processor**: Real-time PR/commit event handling
+
+### CI/CD Integration:
+- **GitHub Actions**: Workflow integration
+- **Jenkins Plugin**: Pipeline integration
+- **Generic CLI**: Standalone command-line tool
+- **API Integration**: Custom CI/CD system support
+
+## User Interface Components
+
+### Dashboard Application:
+- **React/Vue Frontend**: Modern web interface
+- **Real-time Updates**: WebSocket-based live updates
+- **Vulnerability Management**: Triage, assignment, and tracking
+- **Reporting Engine**: Executive and technical reports
+- **Team Collaboration**: Comments, assignments, and workflows
+
+### CLI Tool:
+- **Local Scanning**: Offline vulnerability detection
+- **CI Integration**: Pipeline-friendly interface
+- **Configuration Management**: Project-specific settings
+- **Report Generation**: Multiple output formats
+
+## Scalability & Performance Architecture
+
+### Horizontal Scaling:
+- **Microservice Architecture**: Independent service scaling
+- **Queue-based Processing**: Asynchronous job processing
+- **Caching Strategy**: Multi-level caching for performance
+- **Database Sharding**: Large dataset partitioning
+
+### Performance Optimizations:
+- **Incremental Processing**: Only analyze changed code
+- **AST Caching**: Persistent syntax tree storage
+- **Parallel Processing**: Multi-threaded analysis
+- **Resource Management**: Memory and CPU optimization
+
+## Security & Compliance
+
+### System Security:
+- **Encryption**: At-rest and in-transit data protection
+- **Access Control**: Fine-grained permissions
+- **Audit Logging**: Comprehensive activity tracking
+- **Vulnerability Management**: Self-scanning and updates
+
+### Privacy & Compliance:
+- **Data Isolation**: Customer data segregation
+- **GDPR Compliance**: Privacy regulation adherence
+- **SOC2 Controls**: Security and availability controls
+- **Code Privacy**: No code storage policies
+
+## Monitoring & Observability
+
+### Application Monitoring:
+- **Prometheus/Grafana**: Metrics and alerting
+- **Distributed Tracing**: Request flow analysis
+- **Log Aggregation**: Centralized logging with ELK stack
+- **Health Checks**: Service availability monitoring
+
+### Business Metrics:
+- **Scan Performance**: Speed and accuracy metrics
+- **False Positive Rates**: Quality measurement
+- **User Engagement**: Feature usage analytics
+- **Security Impact**: Vulnerability discovery trends
+
+## Data Architecture
+
+### Data Models:
+- **Repository Metadata**: Git info, branches, contributors
+- **Scan Results**: Vulnerabilities, patches, false positives
+- **User Management**: Organizations, teams, permissions
+- **Configuration**: Rules, settings, integrations
+
+### Data Pipeline:
+- **ETL Processes**: Data transformation and loading
+- **Analytics Engine**: Trend analysis and insights
+- **Backup Strategy**: Disaster recovery planning
+- **Data Retention**: Lifecycle management policies
+
+## Deployment Strategy
+
+### Cloud-Native Deployment:
+- **Kubernetes Manifests**: Container orchestration
+- **Helm Charts**: Package management
+- **Infrastructure as Code**: Terraform/Pulumi
+- **Multi-cloud Support**: AWS, GCP, Azure compatibility
+
+### On-Premises Options:
+- **Docker Compose**: Simple deployment
+- **Air-gapped Installation**: Offline capability
+- **Enterprise Integration**: LDAP, SSO, corporate networks
+- **Custom Configurations**: Organization-specific requirements
+
+## AI/ML Pipeline Architecture
+
+### Model Management:
+- **Model Registry**: Version control for AI models
+- **A/B Testing**: Model performance comparison
+- **Continuous Training**: Feedback-based improvement
+- **Model Serving**: Scalable inference infrastructure
+
+### Training Pipeline:
+- **Data Collection**: Vulnerability corpus building
+- **Feature Engineering**: Code representation learning
+- **Model Training**: Supervised and unsupervised learning
+- **Evaluation Framework**: Performance measurement
+
+This architecture provides a comprehensive foundation for building a ZeroPath-style security analysis system with enterprise-grade scalability, accuracy, and integration capabilities.
+
+

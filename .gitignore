@@ -156,3 +156,6 @@ config/local_config.yaml
 # Tree-sitter build output
 build/languages.so 
 plan.md
+
+parser_enhancement_plan.md
+ast,callgraph,mctsr.txt

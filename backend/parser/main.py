@@ -1,0 +1,221 @@
+#!/usr/bin/env python
+import os
+import sys
+import argparse
+import logging
+import json
+import time
+from typing import Dict, Any, List
+
+from .ast_parser import EnhancedASTParser
+from .call_graph_builder import CallGraphBuilder
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+def parse_args():
+    """Parse command line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Python Call Graph Generator with Enhanced AST Analysis"
+    )
+    
+    parser.add_argument(
+        "target",
+        help="Path to Python file or directory to analyze"
+    )
+    
+    parser.add_argument(
+        "-o", "--output",
+        default="callgraph_output.json",
+        help="Output file path for the call graph (default: callgraph_output.json)"
+    )
+    
+    parser.add_argument(
+        "--visualize",
+        action="store_true",
+        help="Generate a visualization of the call graph (requires matplotlib and networkx)"
+    )
+    
+    parser.add_argument(
+        "--security-analysis",
+        action="store_true",
+        help="Perform security analysis to detect potential vulnerabilities"
+    )
+    
+    parser.add_argument(
+        "--verbose", "-v",
+        action="store_true",
+        help="Enable verbose logging"
+    )
+    
+    return parser.parse_args()
+
+def analyze_target(target_path: str, output_path: str, security_analysis: bool = False) -> Dict[str, Any]:
+    """Analyze the target path and generate a call graph."""
+    start_time = time.time()
+    
+    # Initialize the AST parser and call graph builder
+    ast_parser = EnhancedASTParser()
+    call_graph_builder = CallGraphBuilder()
+    
+    # Check if the target is a file or directory
+    if os.path.isfile(target_path):
+        if not target_path.endswith(".py"):
+            logger.error(f"Target file is not a Python file: {target_path}")
+            sys.exit(1)
+            
+        logger.info(f"Analyzing single file: {target_path}")
+        
+        # Parse the file
+        result = ast_parser.parse_file(target_path)
+        if not result:
+            logger.error(f"Failed to parse file: {target_path}")
+            sys.exit(1)
+            
+        # Build a call graph for the directory containing the file
+        directory = os.path.dirname(target_path)
+        if not directory:
+            directory = "."
+            
+        call_graph = call_graph_builder.build_call_graph(directory)
+        
+    elif os.path.isdir(target_path):
+        logger.info(f"Analyzing directory: {target_path}")
+        
+        # Build a call graph for the directory
+        call_graph = call_graph_builder.build_call_graph(target_path)
+        
+    else:
+        logger.error(f"Target path does not exist: {target_path}")
+        sys.exit(1)
+        
+    # Convert the call graph to a dictionary
+    graph_dict = call_graph_builder.to_dict()
+    
+    # Add timing information
+    elapsed_time = time.time() - start_time
+    graph_dict["metadata"]["analysis_time"] = elapsed_time
+    
+    # Perform security analysis if requested
+    if security_analysis:
+        logger.info("Performing security analysis...")
+        taint_flows = call_graph_builder.find_taint_flows()
+        graph_dict["security_analysis"] = {
+            "taint_flows": taint_flows,
+            "potential_vulnerabilities": len(taint_flows)
+        }
+        
+    # Save the call graph to the output file
+    call_graph_builder.save_to_file(output_path)
+    
+    logger.info(f"Analysis completed in {elapsed_time:.2f} seconds")
+    logger.info(f"Call graph saved to {output_path}")
+    
+    return graph_dict
+
+def visualize_call_graph(graph_dict: Dict[str, Any], output_path: str):
+    """Generate a visualization of the call graph."""
+    try:
+        import matplotlib.pyplot as plt
+        import networkx as nx
+        from matplotlib.colors import LinearSegmentedColormap
+    except ImportError:
+        logger.error("Visualization requires matplotlib and networkx. Install with: pip install matplotlib networkx")
+        return
+        
+    logger.info("Generating call graph visualization...")
+    
+    # Create a new graph from the dictionary
+    G = nx.DiGraph()
+    
+    # Add nodes
+    for node in graph_dict["nodes"]:
+        node_type = node.get("type", "unknown")
+        G.add_node(
+            node["id"],
+            type=node_type,
+            label=node.get("name", node["id"].split("::")[-1])
+        )
+        
+    # Add edges
+    for edge in graph_dict["edges"]:
+        if edge["type"] == "calls":
+            G.add_edge(edge["source"], edge["target"])
+            
+    # Filter to only include function nodes and call edges for better visualization
+    function_nodes = [n for n, d in G.nodes(data=True) if d.get("type") in ["function", "method_definition", "function_definition"]]
+    if not function_nodes:
+        logger.warning("No function nodes found for visualization.")
+        return
+        
+    # Create a subgraph with only function nodes and their connections
+    subgraph = G.subgraph(function_nodes)
+    
+    # Set up the plot
+    plt.figure(figsize=(12, 10))
+    
+    # Use a layout algorithm
+    pos = nx.spring_layout(subgraph, k=0.15, iterations=20)
+    
+    # Define node colors based on type
+    node_colors = []
+    for node in subgraph.nodes():
+        if "EXTERNAL" in node or "BUILTIN" in node:
+            node_colors.append("lightgray")
+        else:
+            node_colors.append("skyblue")
+    
+    # Draw the graph
+    nx.draw_networkx_nodes(subgraph, pos, node_size=500, node_color=node_colors, alpha=0.8)
+    nx.draw_networkx_edges(subgraph, pos, width=1.0, alpha=0.5, arrows=True, arrowsize=15)
+    
+    # Add labels with smaller font
+    labels = {node: subgraph.nodes[node].get("label", node.split("::")[-1]) for node in subgraph.nodes()}
+    nx.draw_networkx_labels(subgraph, pos, labels, font_size=8)
+    
+    # Save the visualization
+    viz_output = os.path.splitext(output_path)[0] + ".png"
+    plt.title("Call Graph Visualization")
+    plt.axis("off")
+    plt.tight_layout()
+    plt.savefig(viz_output, dpi=300)
+    plt.close()
+    
+    logger.info(f"Visualization saved to {viz_output}")
+
+def main():
+    """Main entry point."""
+    args = parse_args()
+    
+    # Set logging level
+    if args.verbose:
+        logging.getLogger().setLevel(logging.DEBUG)
+    
+    # Analyze the target
+    graph_dict = analyze_target(args.target, args.output, args.security_analysis)
+    
+    # Generate visualization if requested
+    if args.visualize:
+        visualize_call_graph(graph_dict, args.output)
+        
+    # Print summary
+    print("\nAnalysis Summary:")
+    print(f"- Files analyzed: {graph_dict['metadata']['files_analyzed']}")
+    print(f"- Nodes in call graph: {len(graph_dict['nodes'])}")
+    print(f"- Edges in call graph: {len(graph_dict['edges'])}")
+    print(f"- Entry points found: {len(graph_dict['metadata']['entry_points'])}")
+    
+    if args.security_analysis and "security_analysis" in graph_dict:
+        print(f"- Potential security vulnerabilities: {graph_dict['security_analysis']['potential_vulnerabilities']}")
+    
+    print(f"\nResults saved to {args.output}")
+    
+    if args.visualize:
+        viz_output = os.path.splitext(args.output)[0] + ".png"
+        print(f"Visualization saved to {viz_output}")
+
+if __name__ == "__main__":
+    main() 
