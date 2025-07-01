@@ -19,7 +19,7 @@ class CallGraphBuilder:
     It uses the symbol table and resolver from the EnhancedASTParser.
     """
 
-    def __init__(self, ast_parser=None):
+    def __init__(self, ast_parser=None, exclude_dirs: Optional[List[str]] = None):
         self.ast_parser = ast_parser or EnhancedASTParser()
         self.graph = nx.DiGraph()
         self.language = 'python'  # Default language
@@ -27,6 +27,7 @@ class CallGraphBuilder:
         self.cfg_builder = ControlFlowBuilder()
         self.type_inferrer = TypeInference(self.ast_parser)
         self.custom_analyzers = []  # Extension point for custom analyzers
+        self.exclude_dirs = exclude_dirs or []
 
     def register_analyzer(self, analyzer):
         """
@@ -49,8 +50,8 @@ class CallGraphBuilder:
         """
         logger.info(f"Building call graph for directory: {directory_path}")
         
-        # Parse all supported files in the directory
-        self.ast_parser.parse_directory(directory_path)
+        # Parse all supported files in the directory, respecting exclusions
+        self.ast_parser.parse_directory(directory_path, exclude_dirs=self.exclude_dirs)
         
         # Run type inference on all parsed files
         for file_path, file_info in self.ast_parser.parsed_files.items():
