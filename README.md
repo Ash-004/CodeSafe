@@ -1,120 +1,229 @@
-# Django Vulnerability Analysis with Callgraph
+# OWASP Testing Guide Integration for CodeSafe
 
-This project demonstrates how to use callgraph analysis to identify and fix security vulnerabilities in a Django application.
+This repository contains the implementation of the OWASP Testing Guide integration for the CodeSafe security analysis tool. The integration enhances CodeSafe's ability to detect and report security vulnerabilities based on the OWASP Testing Guide.
 
-## Components
+## Features
 
-1. **Callgraph Generator** (`backend/parser/callgraph.py`): 
-   - A comprehensive tool that analyzes Python code to generate a callgraph
-   - Detects function definitions, class hierarchies, and call relationships
-   - Provides special handling for Django-specific features
+- **PDF Processing**: Extract and structure content from the OWASP Testing Guide PDF
+- **Knowledge Base Construction**: Build a searchable knowledge base from the extracted content
+- **Embedding Generation**: Generate embeddings for efficient semantic search
+- **Query Engine**: Perform semantic search and query transformations
+- **MCTSr Integration**: Enhance Monte Carlo Tree Search with OWASP-specific knowledge
+- **LLM Integration**: Support for both OpenAI and Google Gemini API
 
-2. **Enhanced Analysis Script** (`analyze_vulnerable_app.py`):
-   - Uses the callgraph generator to analyze a Django application
-   - Supplements the automated analysis with manual pattern detection for Django URLs and templates
-   - Generates a JSON representation of the application's structure
-   - Identifies relationships between views, templates, and models
+## Directory Structure
 
-3. **Security Analyzer** (`security_analysis.py`):
-   - Scans the callgraph for common security vulnerabilities
-   - Uses pattern matching and contextual analysis to find issues
-   - Generates a detailed security report with severity ratings
+```
+/CodeSafe/
+├── data/
+│   ├── raw/
+│   │   └── rag_data/
+│   │       └── combined_full.json
+│   └── processed/
+│       ├── owasp_chunks/
+│       └── owasp_kb/
+├── backend/
+    ├── llm/
+    │   ├── prompts/
+    │   │   ├── vulnerability_prompts.py
+    │   │   ├── owasp_prompts.py
+    │   ├── owasp/
+    │   │   ├── __init__.py
+    │   │   ├── knowledge_base.py
+    │   │   ├── embedding.py
+    │   │   ├── query_engine.py
+    │   │   └── query_transformations.py
+    │   ├── mctsr.py
+    │   ├── mctsr_rag.py
+    │   └── llm_analyzer.py
+```
 
-4. **Patch Generator** (`generate_patches.py`):
-   - Creates fixes for identified vulnerabilities
-   - Generates a unified diff file with all required changes
-   - Can apply patches directly to the codebase
+## Setup and Installation
 
-## Enhanced Callgraph Analysis
+1. Clone the repository:
+```bash
+git clone https://github.com/yourusername/CodeSafe.git
+cd CodeSafe
+```
 
-The standard callgraph analysis is enhanced with manual pattern detection to find more Django-specific relationships:
+2. Install dependencies:
+```bash
+pip install -r requirements.txt
+```
 
-1. **URL Pattern Detection**: 
-   - Parses Django URL patterns from urls.py files
-   - Matches URL patterns to view functions
-   - Creates URL route nodes and links
+3. Process the OWASP Testing Guide data:
+```bash
+python -c "from backend.llm.owasp.embedding import process_owasp_data; process_owasp_data('data/raw/rag_data/combined_full.json', 'data/processed/owasp_kb', 'data/processed/owasp_kb/embedding_cache')"
+```
 
-2. **Template Detection**:
-   - Finds all template files in the application
-   - Identifies render() calls in view functions
-   - Creates template nodes and links
+## Usage
 
-3. **Graph Enhancement**:
-   - Combines automated and manual analysis results
-   - Resolves function names to fully qualified names
-   - Creates additional nodes and links for URLs and templates
+### Query Transformations
 
-This enhanced approach significantly improves the completeness of the callgraph, capturing more of the application's structure and relationships.
+To use the query transformation functionality:
 
-## Vulnerabilities Detected
+```python
+from backend.llm.owasp.query_transformations import QueryTransformer
 
-The security analyzer successfully identified the following vulnerabilities in the vulnerable-django-app:
+# Initialize with OpenAI
+transformer = QueryTransformer()  # Uses OpenAI by default
 
-### Critical Severity
-1. **Command Injection** in `testconn` function:
-   - User input is directly concatenated to a powershell command
-   - Fixed by using argument lists and input sanitization
+# Or initialize with Gemini
+from your_gemini_client import GeminiClient
+gemini_client = GeminiClient(api_key="your_api_key")
+transformer = QueryTransformer(llm_client=gemini_client)
 
-2. **SQL Injection** in `userlookup` function:
-   - User input is concatenated into a raw SQL query
-   - Fixed by using Django's ORM with parameterized queries
+# Transform a query
+query = "How to test for SQL injection?"
+transformed = transformer.transform_query(query)
+print(transformed)
+```
 
-3. **Path Traversal / Arbitrary File Execution** in `filerunner` function:
-   - User can specify any file path to be executed
-   - Fixed by validating file paths and restricting to a specific directory
+### Knowledge Base Search
 
-### High Severity
-1. **Cross-Site Scripting (XSS)** in `guestbook` function:
-   - User input is stored and displayed without sanitization
-   - Fixed by escaping user input with Django's escape function
+To search the OWASP knowledge base:
 
-2. **Path Traversal** in `filerunner` function:
-   - User input is used in file operations without validation
-   - Fixed by validating file paths and using absolute paths
+```python
+from backend.llm.owasp.query_engine import load_query_engine
 
-### Medium Severity
-1. **CSRF** in `changepass` function:
-   - Password change functionality lacks CSRF protection
-   - Fixed by adding the csrf_protect decorator
+# Load the query engine
+kb_dir = "data/processed/owasp_kb"
+cache_dir = "data/processed/owasp_kb/embedding_cache"
+query_engine = load_query_engine(kb_dir, cache_dir)
 
-## How to Use
+# Search with transformations
+results = query_engine.search_with_transformations("How to test for XSS?", k=3)
+print(results)
+```
 
-1. **Generate enhanced callgraph for a Django application**:
-   ```bash
-   python analyze_vulnerable_app.py
-   ```
+### MCTSr Integration
 
-2. **Analyze the callgraph for security vulnerabilities**:
-   ```bash
-   python security_analysis.py vulnerable_django_callgraph.json security_report.json
-   ```
+To use the MCTSr integration:
 
-3. **Generate patches for the vulnerabilities**:
-   ```bash
-   python generate_patches.py security_report.json --output vulnerability_fixes.diff
-   ```
+```python
+from backend.llm.mctsr_rag import OWASPMCTSrRAG
+from backend.llm.owasp.query_engine import load_query_engine
 
-4. **Apply the patches** (optional):
-   ```bash
-   python generate_patches.py security_report.json --apply
-   ```
+# Load the query engine
+query_engine = load_query_engine("data/processed/owasp_kb", "data/processed/owasp_kb/embedding_cache")
 
-## Benefits of Enhanced Callgraph Analysis for Security
+# Initialize MCTSr RAG
+mctsr_rag = OWASPMCTSrRAG(query_engine=query_engine)
 
-1. **Comprehensive View**: Provides a complete picture of the application structure
-2. **Context Awareness**: Understands relationships between components
-3. **Framework-Specific Analysis**: Tailors analysis to Django's patterns and conventions
-4. **URL Route Coverage**: Identifies all URL routes and their associated views
-5. **Template Relationship Mapping**: Tracks which templates are rendered by which views
-6. **Automated Remediation**: Generates appropriate fixes for each vulnerability type
-7. **Low False Positives**: Uses code context to reduce false alarms
+# Analyze code for security vulnerabilities
+code_snippet = """
+def login(request):
+    username = request.POST.get('username')
+    password = request.POST.get('password')
+    
+    query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'"
+    user = db.execute_query(query)
+    
+    if user:
+        request.session['user_id'] = user['id']
+        return redirect('/dashboard')
+    else:
+        return render(request, 'login.html', {'error': 'Invalid credentials'})
+"""
 
-## Future Improvements
+# Get attack vectors
+attack_vectors = mctsr_rag.get_attack_vectors(code_snippet, "SQL Injection")
+print(attack_vectors)
+```
 
-1. Add support for more frameworks (Flask, FastAPI, etc.)
-2. Integrate with LLM analysis for more sophisticated vulnerability detection
-3. Implement dataflow analysis to track user input through the application
-4. Add automated test generation to verify fixes
-5. Create a web interface for visualization and interactive analysis
-6. Improve URL pattern detection for more complex routing configurations
-7. Add template content analysis to detect client-side vulnerabilities 
+## Using Google Gemini API
+
+To use the Google Gemini API instead of OpenAI:
+
+```python
+import google.generativeai as genai
+
+class GeminiClient:
+    """
+    Wrapper for Google's Gemini API to match the interface expected by our code.
+    """
+    
+    def __init__(self, api_key, model="gemini-2.0-flash-lite"):
+        """Initialize the Gemini client."""
+        genai.configure(api_key=api_key)
+        self.model = model
+        self.genai = genai
+        
+        # Create a proper client structure that matches OpenAI's
+        self.chat = self
+        self.completions = self
+        
+    def create(self, model=None, messages=None, temperature=0.7, max_tokens=None, response_format=None):
+        """
+        Create a completion using Gemini that mimics OpenAI's interface.
+        """
+        if not model:
+            model = self.model
+            
+        # Extract the prompt from messages
+        prompt = ""
+        for message in messages:
+            if message["role"] == "user":
+                prompt = message["content"]
+                break
+        
+        # Configure response format
+        generation_config = {
+            "temperature": temperature,
+            "max_output_tokens": max_tokens if max_tokens else 1024,
+        }
+        
+        # Handle JSON response format
+        is_json = False
+        if response_format and response_format.get("type") == "json_object":
+            prompt += "\n\nPlease format your response as a valid JSON object."
+            is_json = True
+            
+        try:
+            # Generate response
+            model = self.genai.GenerativeModel(model_name=model)
+            response = model.generate_content(prompt, generation_config=generation_config)
+            
+            # Format response to match OpenAI's structure
+            content = response.text
+            
+            # Clean up JSON if needed
+            if is_json:
+                # Try to ensure we have valid JSON
+                content = content.strip()
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                content = content.strip()
+            
+            # Create a response object similar to OpenAI's
+            return type('obj', (object,), {
+                'choices': [
+                    type('obj', (object,), {
+                        'message': type('obj', (object,), {
+                            'content': content
+                        })
+                    })
+                ]
+            })
+        except Exception as e:
+            print(f"Error generating content with Gemini: {e}")
+            raise
+
+# Initialize with Gemini
+gemini_client = GeminiClient(api_key="your_api_key")
+
+# Use with query transformer
+transformer = QueryTransformer(llm_client=gemini_client)
+
+# Use with query engine
+query_engine = load_query_engine(kb_dir, cache_dir, llm_client=gemini_client)
+
+# Use with MCTSr RAG
+mctsr_rag = OWASPMCTSrRAG(query_engine=query_engine, llm_client=gemini_client)
+```
+
+## License
+
+This project is licensed under the MIT License - see the LICENSE file for details.

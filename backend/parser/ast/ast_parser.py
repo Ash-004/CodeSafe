@@ -85,10 +85,16 @@ class EnhancedASTParser:
             return normalized_root
         return None
 
-    def parse_directory(self, directory_path: str, supported_languages: list = ['python']) -> list:
+    def parse_directory(self, directory_path: str, supported_languages: list = ['python'], exclude_dirs: Optional[List[str]] = None) -> list:
         """Parses all supported files in a directory and returns their normalized ASTs."""
         all_asts = []
-        for root, _, files in os.walk(directory_path):
+        if exclude_dirs is None:
+            exclude_dirs = []
+
+        for root, dirs, files in os.walk(directory_path):
+            # Modify dirs in-place to prevent os.walk from traversing into excluded directories
+            dirs[:] = [d for d in dirs if d not in exclude_dirs]
+            
             for file in files:
                 file_path = os.path.join(root, file)
                 language = get_language_for_file(file_path)
@@ -261,19 +267,27 @@ class EnhancedASTParser:
                 logger.debug(f"Marked parameter '{param_name}' as potential taint source in {full_scope}")
 
     def _check_for_tainted_source(self, lhs_node, rhs_node, file_path: str, scope: str):
-        """Check if an assignment is from a known source of tainted data."""
-        lhs_qname = self.resolver.resolve(lhs_node.text.decode('utf8'), file_path, scope)
-        if not lhs_qname:
+        """Checks if an assignment is from a known source of tainted data."""
+        module_scope = file_path.replace(os.path.sep, '.').replace('.py', '')
+        if lhs_node.type == 'identifier':
+            lhs_qname = f"{module_scope}.{scope}{lhs_node.text.decode('utf8')}"
+        else:
+            logger.debug(f"Skipping taint check for complex LHS of type {lhs_node.type}")
             return
-            
+
+        # Ensure the LHS symbol exists before trying to add taint info.
+        if lhs_qname not in self.symbols:
+            logger.debug(f"LHS symbol '{lhs_qname}' not found. Skipping taint check.")
+            return
+
+        rhs_text = rhs_node.text.decode('utf8')
+        
         # Common patterns for sources of tainted data
         tainted_source_patterns = [
             'request.GET', 'request.POST', 'request.FILES', 'request.body', 
             'request.META', 'request.COOKIES', 'request.session', 'request.user',
             'request.query_params', 'request.data', 'open(', 'input(', 'sys.argv'
         ]
-        
-        rhs_text = rhs_node.text.decode('utf8')
         
         # Check if the right-hand side matches any tainted source pattern
         for pattern in tainted_source_patterns:
@@ -492,23 +506,46 @@ class EnhancedASTParser:
 
     def _add_data_flow_edge(self, lhs, rhs, file_path, scope):
         """
-        Adds a data flow edge to the symbol table metadata.
-        This is a placeholder for a more robust implementation.
+        Adds a data flow edge from a right-hand side (RHS) to a left-hand side (LHS) of an assignment.
+        LHS and RHS are tree-sitter nodes.
         """
-        lhs_qname = self.resolver.resolve(lhs.text.decode('utf8'), file_path, scope)
+        module_scope = file_path.replace(os.path.sep, '.').replace('.py', '')
 
-        rhs_text = rhs.text.decode('utf8')
-        rhs_qname = self.resolver.resolve(rhs_text, file_path, scope)
-        
-        if lhs_qname and rhs_qname:
-            if 'data_flow_to' not in self.symbols[lhs_qname]:
-                self.symbols[lhs_qname]['data_flow_to'] = []
-            
+        # Get qualified name for LHS
+        if lhs.type == 'identifier':
+            lhs_qname = f"{module_scope}.{scope}{lhs.text.decode('utf8')}"
+        else:
+            # For now, we only handle simple identifier assignments.
+            # In the future, we can add logic for attribute access, etc.
+            logger.debug(f"Skipping data flow for complex LHS of type {lhs.type}")
+            return
+
+        # Ensure the LHS symbol exists before trying to add a data flow edge.
+        if lhs_qname not in self.symbols:
+            logger.debug(f"LHS symbol '{lhs_qname}' not found. Skipping data flow edge.")
+            return
+
+        if 'data_flow_to' not in self.symbols[lhs_qname]:
+            self.symbols[lhs_qname]['data_flow_to'] = []
+
+        # Get qualified name for RHS
+        if rhs.type == 'identifier':
+            rhs_qname = f"{module_scope}.{scope}{rhs.text.decode('utf8')}"
             self.symbols[lhs_qname]['data_flow_to'].append(rhs_qname)
             logger.info(f"Data flow: {rhs_qname} -> {lhs_qname}")
+        elif rhs.type == 'call_expression':
+            # Resolve the called function's qname
+            func_name_node = rhs.child_by_field_name('function')
+            if func_name_node:
+                # This is a simplification. Full resolution is complex.
+                func_qname = self.resolver.resolve(func_name_node.text.decode('utf8'), file_path, scope)
+                if func_qname:
+                    self.symbols[lhs_qname]['data_flow_to'].append(func_qname)
+                    logger.info(f"Data flow: {func_qname}() -> {lhs_qname}")
+        # Could add more handlers for other RHS types
 
     def get_ast(self, file_path: str) -> Optional[NormalizedASTNode]:
-        """Returns the cached normalized AST for a given file path."""
+        """Returns the normalized AST for a given file path."""
         if file_path not in self._parsed_files:
             return self.parse_file(file_path)
         return self._parsed_files.get(file_path, {}).get("normalized_ast")

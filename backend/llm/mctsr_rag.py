@@ -1,463 +1,404 @@
 """
-Module for enhancing Monte Carlo Tree Self-refine (MCTSr) with Retrieval Augmented Generation (RAG)
-for more accurate business logic flaw detection.
+MCTSr with RAG Integration for OWASP Testing Guide
+
+This module extends the Monte Carlo Tree Search for Reasoning (MCTSr) with
+Retrieval-Augmented Generation (RAG) capabilities using the OWASP Testing Guide.
 """
 
-import logging
 import os
-import sys
-from typing import Dict, Any, List, Tuple, Optional
-import time
+import logging
+from typing import List, Dict, Any, Optional, Union, Tuple
 import json
 
-# Add parent directory to path for imports from other modules
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from .mctsr import MCTSr
-from db.query_business_logic_rag import query_rag
-
+# Setup logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-
-class MCTSrRAG(MCTSr):
+class MCTSrNode:
     """
-    Enhanced version of MCTSr that uses RAG to improve business logic flaw detection
-    by retrieving relevant known vulnerabilities during validation.
+    Represents a node in the Monte Carlo Tree Search for security testing.
     """
-
-    def __init__(self, model, rag_enabled=True, rag_results=3):
+    
+    def __init__(self, state: Dict[str, Any], parent=None, action=None):
         """
-        Initialize the MCTSr-RAG validator.
-
+        Initialize a node in the MCTSr tree.
+        
         Args:
-            model: The LLM model instance used for simulations
-            rag_enabled: Whether to use RAG enhancement
-            rag_results: Number of RAG results to retrieve per query
+            state: Current state representation
+            parent: Parent node
+            action: Action that led to this state
         """
-        super().__init__(model)
-        self.rag_enabled = rag_enabled
-        self.rag_results = rag_results
-        logger.info(
-            f"Initialized MCTSrRAG with RAG {'enabled' if rag_enabled else 'disabled'}"
-        )
+        self.state = state
+        self.parent = parent
+        self.action = action
+        self.children = []
+        self.visits = 0
+        self.value = 0.0
+        self.untried_actions = self._get_untried_actions()
+        
+    def _get_untried_actions(self) -> List[str]:
+        """Get list of untried actions from current state."""
+        # This would be implemented based on the security testing domain
+        # For example, different types of tests to try
+        return []
+    
+    def add_child(self, action: str, state: Dict[str, Any]) -> 'MCTSrNode':
+        """Add a child node with the given action and state."""
+        child = MCTSrNode(state, self, action)
+        self.untried_actions.remove(action)
+        self.children.append(child)
+        return child
+    
+    def update(self, result: float) -> None:
+        """Update node statistics with simulation result."""
+        self.visits += 1
+        self.value += result
+        
+    def get_ucb_score(self, exploration_weight: float = 1.0) -> float:
+        """Calculate UCB score for node selection."""
+        if self.visits == 0:
+            return float('inf')
+        
+        exploitation = self.value / self.visits
+        exploration = exploration_weight * (2 * self.parent.visits / self.visits) ** 0.5
+        
+        return exploitation + exploration
 
-    def _validate_business_logic_flaw(
-        self, vulnerability: Dict[str, Any], simulation_count: int = 10
-    ) -> Tuple[bool, float, Dict[str, Any]]:
+
+class OWASPMCTSrRAG:
+    """
+    Monte Carlo Tree Search for Reasoning with OWASP Testing Guide integration.
+    """
+    
+    def __init__(self, query_engine=None, llm_client=None):
         """
-        Enhanced validation of business logic flaws using RAG
-
+        Initialize the MCTSr RAG system.
+        
         Args:
-            vulnerability: The vulnerability details to validate
-            simulation_count: Number of simulations to run
-
-        Returns:
-            Tuple of (is_exploitable, confidence, details)
+            query_engine: OWASP query engine
+            llm_client: LLM client for reasoning
         """
-        logger.info(
-            f"Validating business logic flaw using RAG: {vulnerability.get('type', 'unknown')}"
-        )
-
-        # Extract vulnerability details
-        vuln_type = vulnerability.get("type", "Unknown")
-        file_path = vulnerability.get("file", "")
-        attack_scenario = vulnerability.get("attack_scenario", "")
-
-        # Retrieve relevant business logic flaws from RAG if enabled
-        rag_results = []
-        if self.rag_enabled:
-            # Construct query from vulnerability details
-            query = f"{vuln_type} {attack_scenario[:100]}"
-            logger.debug(f"Querying RAG with: {query}")
-
+        self.query_engine = query_engine
+        self.llm_client = llm_client
+        self.owasp_context = {}  # Cache for OWASP context
+        
+    def _get_llm_client(self):
+        """Get or initialize LLM client."""
+        if self.llm_client is None:
             try:
-                rag_results = query_rag(query, self.rag_results)
-                logger.info(
-                    f"Retrieved {len(rag_results)} relevant vulnerabilities from RAG"
-                )
-            except Exception as e:
-                logger.error(f"Error querying RAG database: {e}")
-
-        # Prepare RAG-enhanced context
-        enhanced_flaw_details = self._get_flaw_details(vulnerability)
-
-        # Enhance with RAG results if available
-        if rag_results:
-            # Enhance flaw details with RAG results
-            enhanced_flaw_details = self._enhance_with_rag(
-                enhanced_flaw_details, rag_results
-            )
-
-        # Initialize simulation results
-        results = []
-        exploitable_count = 0
-        total_confidence = 0.0
-
-        # Run multiple simulations with different parameters
-        for i in range(simulation_count):
-            logger.debug(
-                f"Running RAG-enhanced business logic simulation {i+1}/{simulation_count}"
-            )
-
-            # Generate business logic attack scenario variation with RAG knowledge
-            attack_variation = self._generate_rag_enhanced_scenario(
-                vuln_type, attack_scenario, enhanced_flaw_details, i, rag_results
-            )
-
-            entry_point = self._identify_entry_point(vulnerability, i)
-
-            # For business logic flaws, evaluate the scenario with RAG enhancement
-            is_exploitable, confidence, eval_details = (
-                self._evaluate_rag_enhanced_scenario(
-                    vuln_type,
-                    attack_variation,
-                    entry_point,
-                    file_path,
-                    vulnerability,
-                    enhanced_flaw_details,
-                    rag_results,
-                )
-            )
-
-            if is_exploitable:
-                exploitable_count += 1
-                total_confidence += confidence
-
-            results.append(
-                {
-                    "simulation": i + 1,
-                    "attack_scenario": attack_variation,
-                    "entry_point": entry_point,
-                    "exploitable": is_exploitable,
-                    "confidence": confidence,
-                    "details": eval_details,
-                }
-            )
-
-        # Determine overall exploitability
-        is_exploitable = exploitable_count > 0
-
-        # Calculate confidence as average of successful simulations
-        confidence = (
-            total_confidence / exploitable_count if exploitable_count > 0 else 0.0
-        )
-
-        # Aggregate validation details
-        validation_details = {
-            "simulations": results,
-            "exploitable_count": exploitable_count,
-            "total_simulations": simulation_count,
-            "rag_enhanced": self.rag_enabled,
-            "rag_results_count": len(rag_results),
-        }
-
-        logger.info(
-            f"RAG-enhanced business logic flaw validation complete: exploitable={is_exploitable}, confidence={confidence:.2f}"
-        )
-        return is_exploitable, confidence, validation_details
-
-    def _get_flaw_details(self, vulnerability: Dict[str, Any]) -> Dict[str, Any]:
+                from openai import OpenAI
+                self.llm_client = OpenAI()
+            except ImportError:
+                logger.error("Failed to import OpenAI. Please install with: pip install openai")
+                raise
+        return self.llm_client
+    
+    def _get_query_engine(self):
+        """Get or initialize OWASP query engine."""
+        if self.query_engine is None:
+            try:
+                from backend.llm.owasp.query_engine import load_query_engine
+                kb_dir = "data/processed/owasp_kb"
+                cache_dir = "data/processed/owasp_kb/embedding_cache"
+                self.query_engine = load_query_engine(kb_dir, cache_dir)
+            except ImportError:
+                logger.error("Failed to import OWASP query engine")
+                raise
+        return self.query_engine
+    
+    def retrieve_owasp_context(self, query: str, k: int = 3, use_transformations: bool = True) -> List[Dict[str, Any]]:
         """
-        Get business logic flaw details from the database or vulnerability
-
+        Retrieve relevant OWASP context for a security testing query.
+        
         Args:
-            vulnerability: The vulnerability details
-
+            query: Security testing query
+            k: Number of results to return
+            use_transformations: Whether to use query transformations
+            
         Returns:
-            Dictionary of flaw details
+            List of relevant OWASP context items
         """
-        vuln_type = vulnerability.get("type", "Unknown")
-        attack_scenario = vulnerability.get("attack_scenario", "")
-
-        # Identify the specific business logic flaw pattern if possible
-        flaw_id = None
-        for fid in self.business_logic_flaws.keys():
-            if fid in attack_scenario:
-                flaw_id = fid
-                break
-
-        # If no specific flaw ID found, try to match by title
-        if not flaw_id:
-            for fid, flaw in self.business_logic_flaws.items():
-                if flaw.get("title", "").lower() in vuln_type.lower():
-                    flaw_id = fid
-                    break
-
-        # Get the flaw details if we found a match
-        return self.business_logic_flaws.get(flaw_id, {}) if flaw_id else {}
-
-    def _enhance_with_rag(
-        self, flaw_details: Dict[str, Any], rag_results: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+        query_engine = self._get_query_engine()
+        
+        # Cache check
+        cache_key = f"{query}_{k}_{use_transformations}"
+        if cache_key in self.owasp_context:
+            return self.owasp_context[cache_key]
+        
+        # Retrieve context
+        if use_transformations:
+            results = query_engine.search_with_transformations(query, k=k)
+            context = results.get('combined_results', [])
+        else:
+            context = query_engine.search(query, k=k)
+            
+        # Cache results
+        self.owasp_context[cache_key] = context
+        
+        return context
+    
+    def get_attack_vectors(self, code_snippet: str, vulnerability_type: str = None) -> List[Dict[str, Any]]:
         """
-        Enhance flaw details with RAG results
-
+        Get potential attack vectors for a code snippet based on OWASP Testing Guide.
+        
         Args:
-            flaw_details: Original flaw details from database
-            rag_results: List of RAG results
-
+            code_snippet: Code to analyze
+            vulnerability_type: Optional vulnerability type to focus on
+            
         Returns:
-            Enhanced flaw details
+            List of attack vectors with OWASP references
         """
-        enhanced_details = (
-            flaw_details.copy()
-            if flaw_details
-            else {"title": "Unknown Business Logic Flaw"}
-        )
-
-        # Add RAG insights
-        rag_insights = []
-        for result in rag_results:
-            rag_insights.append(
-                {
-                    "title": result.get("title", ""),
-                    "description": result.get("content", "")[
-                        :500
-                    ],  # Truncate long content
-                    "relevance_score": result.get("relevance_score", 0.0),
-                }
-            )
-
-        enhanced_details["rag_insights"] = rag_insights
-
-        # Extract any attack patterns from RAG results
-        attack_patterns = enhanced_details.get("attack_patterns", [])
-
-        for result in rag_results:
-            if "attack pattern" in result.get("content", "").lower():
-                # Try to extract specific attack patterns
-                content = result.get("content", "")
-
-                # Simple extraction - can be improved with more sophisticated parsing
-                pattern_sections = content.split("Attack Pattern:")
-                if len(pattern_sections) > 1:
-                    for pattern_section in pattern_sections[1:]:
-                        end_idx = pattern_section.find("\n\n")
-                        if end_idx == -1:
-                            end_idx = min(300, len(pattern_section))
-
-                        pattern_description = pattern_section[:end_idx].strip()
-                        if pattern_description:
-                            attack_patterns.append(
-                                {
-                                    "description": pattern_description,
-                                    "source": "RAG",
-                                    "technique": result.get(
-                                        "title", "Unknown technique"
-                                    ),
-                                }
-                            )
-
-        if attack_patterns:
-            enhanced_details["attack_patterns"] = attack_patterns
-
-        return enhanced_details
-
-    def _generate_rag_enhanced_scenario(
-        self,
-        vuln_type: str,
-        attack_scenario: str,
-        flaw_details: Dict[str, Any],
-        seed: int,
-        rag_results: List[Dict[str, Any]],
-    ) -> str:
+        # Construct query based on code and vulnerability type
+        if vulnerability_type:
+            query = f"Attack vectors for {vulnerability_type} vulnerability in this code: {code_snippet[:300]}"
+        else:
+            query = f"Potential security vulnerabilities in this code: {code_snippet[:300]}"
+            
+        # Retrieve OWASP context with query transformations
+        context = self.retrieve_owasp_context(query, k=3, use_transformations=True)
+        
+        # Extract attack vectors from context
+        attack_vectors = []
+        for item in context:
+            # Extract test ID and title
+            test_id = item.get('test_id', '')
+            title = item.get('title', '')
+            
+            # Get testing methodology for more details
+            if test_id:
+                try:
+                    methodology = self._get_query_engine().get_testing_methodology(test_id)
+                    
+                    # Extract attack techniques
+                    techniques = []
+                    for technique in methodology.get('black_box_techniques', []):
+                        techniques.append({
+                            'name': technique.get('title', ''),
+                            'description': technique.get('content', '')
+                        })
+                    
+                    attack_vectors.append({
+                        'test_id': test_id,
+                        'title': title,
+                        'category': item.get('category_name', ''),
+                        'techniques': techniques,
+                        'relevance': item.get('relevance', 0)
+                    })
+                except Exception as e:
+                    logger.error(f"Error getting methodology for {test_id}: {e}")
+        
+        return attack_vectors
+    
+    def simulate_attack(self, code_snippet: str, attack_vector: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Generate a business logic attack scenario variation enhanced with RAG
-
+        Simulate an attack on the code snippet using the given attack vector.
+        
         Args:
-            vuln_type: Type of vulnerability
-            attack_scenario: Original attack scenario
-            flaw_details: Business logic flaw details from database
-            seed: Seed for variation
-            rag_results: RAG results to enhance scenario generation
-
+            code_snippet: Code to analyze
+            attack_vector: Attack vector to simulate
+            
         Returns:
-            Attack scenario string
+            Simulation results
         """
-        # If not using RAG or no results, fall back to original method
-        if not self.rag_enabled or not rag_results:
-            return super()._generate_business_logic_scenario(
-                vuln_type, attack_scenario, flaw_details, seed
-            )
-
-        # Extract attack patterns from RAG results
-        rag_attack_patterns = []
-        for result in rag_results:
-            if "relevance_score" in result and result["relevance_score"] > 0.7:
-                rag_attack_patterns.append(
-                    {
-                        "description": result.get("content", "")[:300],
-                        "technique": result.get("title", ""),
-                    }
-                )
-
-        # Use the LLM to generate a RAG-enhanced scenario
+        llm = self._get_llm_client()
+        
+        # Construct prompt
+        techniques = attack_vector.get('techniques', [])
+        technique_text = ""
+        
+        for i, technique in enumerate(techniques[:2]):  # Limit to 2 techniques for brevity
+            technique_text += f"\nTechnique {i+1}: {technique.get('name', '')}\n"
+            technique_text += f"{technique.get('description', '')[:200]}...\n"
+        
         prompt = f"""
-        Generate a detailed attack scenario for a {vuln_type} vulnerability.
+        You are a security expert simulating an attack on a code snippet.
         
-        Original scenario summary: {attack_scenario[:200]}
+        ## Code Snippet
+        ```
+        {code_snippet}
+        ```
         
-        Consider these relevant business logic vulnerability patterns from our knowledge base:
+        ## Attack Vector
+        Test ID: {attack_vector.get('test_id', '')}
+        Title: {attack_vector.get('title', '')}
+        Category: {attack_vector.get('category', '')}
         
-        {json.dumps(rag_attack_patterns, indent=2)}
+        ## Techniques
+        {technique_text}
         
-        Create a specific step-by-step attack sequence that would exploit this business logic flaw.
-        Include:
-        1. Preconditions needed
-        2. Specific API calls or user actions
-        3. Parameters that would be manipulated
-        4. Expected outcome if successful
+        Simulate this attack on the code snippet. Provide:
+        1. Whether the attack would likely succeed (Yes/No/Maybe)
+        2. Explanation of how the attack would work
+        3. Potential impact if successful
+        4. Recommendations to fix the vulnerability
         
-        Be specific and technical. Respond with ONLY the attack scenario, nothing else.
+        Format your response as JSON:
+        {{
+            "success_likelihood": "Yes/No/Maybe",
+            "explanation": "explanation text",
+            "impact": "impact description",
+            "recommendations": ["rec1", "rec2", ...]
+        }}
         """
-
+        
         try:
-            logger.debug(
-                f"Generating RAG-enhanced scenario: Waiting before LLM call..."
+            response = llm.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.3,
+                max_tokens=500,
+                response_format={"type": "json_object"}
             )
-            time.sleep(2)  # Reduced delay for RAG-enhanced generations
-            model_scenario = self.model.generate(prompt).strip()
-            if model_scenario:
-                logger.debug("Successfully generated RAG-enhanced scenario")
-                return model_scenario
+            
+            result = json.loads(response.choices[0].message.content)
+            
+            # Add attack vector info to result
+            result['attack_vector'] = {
+                'test_id': attack_vector.get('test_id', ''),
+                'title': attack_vector.get('title', ''),
+                'category': attack_vector.get('category', '')
+            }
+            
+            return result
         except Exception as e:
-            logger.warning(f"Error generating RAG-enhanced scenario: {e}")
-
-        # Fallback to original scenario
-        return attack_scenario
-
-    def _evaluate_rag_enhanced_scenario(
-        self,
-        vuln_type: str,
-        attack_scenario: str,
-        entry_point: str,
-        file_path: str,
-        vulnerability: Dict[str, Any],
-        flaw_details: Dict[str, Any],
-        rag_results: List[Dict[str, Any]],
-    ) -> Tuple[bool, float, Dict[str, Any]]:
+            logger.error(f"Error simulating attack: {e}")
+            return {
+                'success_likelihood': 'Error',
+                'explanation': f"Error simulating attack: {str(e)}",
+                'impact': 'Unknown',
+                'recommendations': [],
+                'attack_vector': {
+                    'test_id': attack_vector.get('test_id', ''),
+                    'title': attack_vector.get('title', ''),
+                    'category': attack_vector.get('category', '')
+                }
+            }
+    
+    def analyze_code_security(self, code_snippet: str, vulnerability_types: List[str] = None) -> Dict[str, Any]:
         """
-        Evaluate whether a business logic vulnerability is exploitable with RAG enhancement
-
+        Analyze code security using OWASP Testing Guide and MCTSr.
+        
         Args:
-            vuln_type: Type of vulnerability
-            attack_scenario: Attack scenario to evaluate
-            entry_point: Entry point for the attack
-            file_path: File containing the vulnerability
-            vulnerability: Original vulnerability details
-            flaw_details: Business logic flaw details from database
-            rag_results: RAG results to enhance evaluation
-
+            code_snippet: Code to analyze
+            vulnerability_types: Optional list of vulnerability types to focus on
+            
         Returns:
-            Tuple of (is_exploitable, confidence, details)
+            Security analysis results
         """
-        # If not using RAG or no results, fall back to original method
-        if not self.rag_enabled or not rag_results:
-            return super()._evaluate_business_logic_scenario(
-                vuln_type,
-                attack_scenario,
-                entry_point,
-                file_path,
-                vulnerability,
-                flaw_details,
-            )
-
-        # Prepare context from flaw details
-        flaw_context = ""
-        if flaw_details:
-            flaw_context = f"Business Logic Flaw: {flaw_details.get('title', '')}\n"
-            flaw_context += f"Category: {flaw_details.get('category', '')}\n"
-            flaw_context += f"Description: {flaw_details.get('description', '')}\n\n"
-
-            # Add vulnerable code patterns if available
-            code_patterns = flaw_details.get("vulnerable_code_patterns", [])
-            if code_patterns:
-                pattern = code_patterns[
-                    0
-                ]  # Take the first one instead of random for consistency
-                flaw_context += f"Vulnerable Pattern Example ({pattern.get('language', '')}): \n{pattern.get('pattern', '')}\n\n"
-                flaw_context += f"Explanation: {pattern.get('explanation', '')}\n"
-
-        # Add RAG insights
-        rag_context = ""
-        for i, result in enumerate(rag_results[:2]):  # Use top 2 results
-            rag_context += f"\nRelevant Knowledge #{i+1} ({result.get('title', 'Unknown')} - Relevance: {result.get('relevance_score', 0):.2f}):\n"
-            rag_context += f"{result.get('content', '')[:300]}...\n"
-
-        # Prepare the prompt for evaluation with RAG enhancement
-        prompt = f"""
-        You are a security expert evaluating a potential business logic vulnerability.
-        Your task is to determine if the attack scenario would successfully exploit the vulnerability.
-        
-        **Vulnerability Type:** {vuln_type}
-        
-        **Context from Database:**
-        {flaw_context}
-        
-        **Additional Context from Knowledge Base:**
-        {rag_context}
-        
-        **Entry Point:** {entry_point}
-        **File Path:** {file_path}
-        
-        **Attack Scenario to Evaluate:**
-        {attack_scenario}
-        
-        **Analysis Task:**
-        1. Analyze if the attack scenario would successfully exploit a business logic flaw.
-        2. Consider if the application's business rules could be bypassed or manipulated as described.
-        3. Evaluate the plausibility and technical feasibility of the attack.
-        4. Use the additional knowledge from the knowledge base to inform your analysis.
-        
-        **Output Format:**
-        SUCCESS: [YES or NO]
-        CONFIDENCE: [Provide a confidence score for your assessment, e.g., 0.0 to 1.0]
-        REASONING: [Explain your reasoning step-by-step, detailing how the business logic flaw could be (or could not be) exploited. Be specific about which aspects of the scenario are realistic or unrealistic.]
-        """
-
-        # Make LLM call to evaluate this scenario
-        logger.debug(f"Evaluating RAG-enhanced scenario: Waiting before LLM call...")
-        time.sleep(2)  # Reduced delay for RAG-enhanced evaluation
-        eval_response = self.model.generate(prompt)
-
-        # Parse LLM response for exploitability and confidence
-        success = "SUCCESS: YES" in eval_response.upper()
-
-        # Extract confidence with improved regex
-        confidence = 0.5  # Default medium confidence
-        import re
-
-        conf_match = re.search(r"CONFIDENCE:\s*(0\.\d+|1\.0)", eval_response)
-        if conf_match:
-            try:
-                confidence = float(conf_match.group(1))
-
-                # If we have high relevance RAG results, boost confidence slightly
-                high_relevance_count = sum(
-                    1 for r in rag_results if r.get("relevance_score", 0) > 0.8
-                )
-                if high_relevance_count > 0:
-                    confidence = min(1.0, confidence + (0.05 * high_relevance_count))
-
-            except ValueError:
-                pass
-
-        # Extract reasoning
-        reasoning = "No detailed reasoning provided"
-        reason_match = re.search(
-            r"REASONING:(.*?)(?:$|SUCCESS:)", eval_response, re.DOTALL
-        )
-        if reason_match:
-            reasoning = reason_match.group(1).strip()
-
-        # Create evaluation details
-        details = {
-            "success": success,
-            "confidence": confidence,
-            "reasoning": reasoning,
-            "full_evaluation": eval_response,
-            "rag_enhanced": True,
-            "rag_results_used": len(rag_results),
+        results = {
+            'vulnerabilities': [],
+            'owasp_references': [],
+            'summary': {}
         }
+        
+        # If specific vulnerability types provided, analyze each
+        if vulnerability_types:
+            for vuln_type in vulnerability_types:
+                attack_vectors = self.get_attack_vectors(code_snippet, vuln_type)
+                
+                for vector in attack_vectors:
+                    simulation = self.simulate_attack(code_snippet, vector)
+                    
+                    # Only include likely vulnerabilities
+                    if simulation.get('success_likelihood', '').lower() in ['yes', 'maybe']:
+                        results['vulnerabilities'].append({
+                            'type': vuln_type,
+                            'test_id': vector.get('test_id', ''),
+                            'title': vector.get('title', ''),
+                            'likelihood': simulation.get('success_likelihood', ''),
+                            'explanation': simulation.get('explanation', ''),
+                            'impact': simulation.get('impact', ''),
+                            'recommendations': simulation.get('recommendations', [])
+                        })
+                        
+                    # Add OWASP reference
+                    results['owasp_references'].append({
+                        'test_id': vector.get('test_id', ''),
+                        'title': vector.get('title', ''),
+                        'category': vector.get('category', '')
+                    })
+        else:
+            # General security analysis
+            # First, get potential vulnerability types from code
+            query = f"What types of security vulnerabilities might be present in this code: {code_snippet[:300]}"
+            context = self.retrieve_owasp_context(query, k=5, use_transformations=True)
+            
+            # Extract unique categories
+            categories = set()
+            for item in context:
+                category = item.get('category_name', '')
+                if category:
+                    categories.add(category)
+            
+            # Analyze each category
+            for category in categories:
+                attack_vectors = self.get_attack_vectors(code_snippet, category)
+                
+                for vector in attack_vectors:
+                    simulation = self.simulate_attack(code_snippet, vector)
+                    
+                    # Only include likely vulnerabilities
+                    if simulation.get('success_likelihood', '').lower() in ['yes', 'maybe']:
+                        results['vulnerabilities'].append({
+                            'type': category,
+                            'test_id': vector.get('test_id', ''),
+                            'title': vector.get('title', ''),
+                            'likelihood': simulation.get('success_likelihood', ''),
+                            'explanation': simulation.get('explanation', ''),
+                            'impact': simulation.get('impact', ''),
+                            'recommendations': simulation.get('recommendations', [])
+                        })
+                        
+                    # Add OWASP reference
+                    results['owasp_references'].append({
+                        'test_id': vector.get('test_id', ''),
+                        'title': vector.get('title', ''),
+                        'category': vector.get('category', '')
+                    })
+        
+        # Generate summary
+        num_vulnerabilities = len(results['vulnerabilities'])
+        if num_vulnerabilities > 0:
+            results['summary'] = {
+                'total_vulnerabilities': num_vulnerabilities,
+                'risk_level': 'High' if num_vulnerabilities > 3 else 'Medium' if num_vulnerabilities > 1 else 'Low',
+                'main_categories': list(set(v.get('type', '') for v in results['vulnerabilities'])),
+                'owasp_coverage': len(set(r.get('test_id', '') for r in results['owasp_references']))
+            }
+        else:
+            results['summary'] = {
+                'total_vulnerabilities': 0,
+                'risk_level': 'Low',
+                'main_categories': [],
+                'owasp_coverage': len(set(r.get('test_id', '') for r in results['owasp_references']))
+            }
+        
+        return results
 
-        return success, confidence, details
+
+# Example usage
+if __name__ == "__main__":
+    # Example code snippet with SQL injection vulnerability
+    code_snippet = """
+    def login(request):
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        
+        query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'"
+        user = db.execute_query(query)
+        
+        if user:
+            request.session['user_id'] = user['id']
+            return redirect('/dashboard')
+        else:
+            return render(request, 'login.html', {'error': 'Invalid credentials'})
+    """
+    
+    # Initialize MCTSr RAG
+    mctsr_rag = OWASPMCTSrRAG()
+    
+    # Analyze code security
+    results = mctsr_rag.analyze_code_security(code_snippet)
+    
+    # Print results
+    print(json.dumps(results, indent=2)) 

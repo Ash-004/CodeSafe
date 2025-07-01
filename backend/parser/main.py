@@ -78,9 +78,12 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
     """Analyze the target path and generate a call graph."""
     start_time = time.time()
     
+    # Define directories to exclude from analysis
+    EXCLUDE_DIRS = ['.git', '.venv', '__pycache__', 'node_modules', 'dist', 'build']
+    
     # Initialize the AST parser and call graph builder
     ast_parser = EnhancedASTParser()
-    call_graph_builder = CallGraphBuilder()
+    call_graph_builder = CallGraphBuilder(exclude_dirs=EXCLUDE_DIRS)
     
     # Register custom analyzers if requested
     if framework_detection:

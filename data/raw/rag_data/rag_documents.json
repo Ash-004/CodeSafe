@@ -1,0 +1,2114 @@
+[
+  {
+    "id": "OTG-INFO-001",
+    "title": "Conduct search engine discovery/reconnaissance for information leakage",
+    "category": "Information Gathering",
+    "content": "There are direct and indirect elements to search engine discovery and reconnaissance. Direct methods relate to searching the indexes and the associated content from caches. Indirect methods relate to gleaning sensitive design and configuration information by searching forums, newsgroups, and tendering websites. Once a search engine robot has completed crawling, it commences indexing the web page based on tags and associated attributes, such as <TITLE>, in order to return the relevant search results [1]. If the robots. txt file is not updated during the lifetime of the web site, and inline HTML meta tags that instruct robots not to index content have not been used, then it is possible for indexes to contain web content not intended to be included in by the owners. Website owners may use the previously mentioned robots.txt, HTML meta tags, authentication, and tools provided by search engines to remove such content.",
+    "metadata": {
+      "chunk_id": "001",
+      "key_concepts": [
+        "Search Engine Discovery",
+        "Information Leakage",
+        "Reconnaissance",
+        "Sensitive Data Exposure",
+        "Configuration Information",
+        "Network Diagrams",
+        "User Credentials",
+        "Error Messages",
+        "Development Environment Exposure",
+        "Robots.txt Misconfiguration",
+        "HTML Meta Tag Misuse",
+        "Google Dorking",
+        "Cached Content",
+        "Publicly Accessible Information",
+        "Attack Surface Mapping"
+      ],
+      "tools": [
+        "FoundStone SiteDigger: http://www.mcafee.com/uk/downloads/free-tools/sitedigger.aspx",
+        "Google Hacker: http:/yehg.net/lab/projs/files.php/googlehacker.zip",
+        "Stach & Liu's Google Hacking Diggity Project: http://www.stach-liu.com/resources/tools/google-hacking-diggity-project/",
+        "PunkSPIDER: http://punkspider.hyperiongray.com/"
+      ],
+      "references": [
+        "Google Basics: Learn how Google Discovers, Crawls, and Serves Web Pages\" - https://support.google.com/webmasters/answer/70897",
+        "Operators and More Search Help\": https:/support.google.com/websearch/answer/136861?hl=en",
+        "Google Hacking Database\": http://www.exploit-db.com/google-dorks/"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INFO-002",
+    "title": "Fingerprint Web Server",
+    "category": "Information Gathering",
+    "content": "Web server fingerprinting is a critical task for the penetration tester. Knowing the version and type of a running web server allows testers to determine known vulnerabilities and the appropriate exploits to use during testing.",
+    "metadata": {
+      "chunk_id": "002",
+      "key_concepts": [
+        "Web server fingerprinting",
+        "Banner grabbing",
+        "HTTP response headers",
+        "Server field",
+        "Known vulnerabilities",
+        "Exploit determination",
+        "Obfuscation of server banner string",
+        "HTTP header field ordering",
+        "Malformed HTTP requests",
+        "Non-existent HTTP methods/verbs",
+        "Automated tools for fingerprinting",
+        "Signature dictionary",
+        "Information leakage"
+      ],
+      "tools": [
+        "FoundStone SiteDigger: http://www.mcafee.com/uk/downloads/free-tools/sitedigger.aspx",
+        "Google Hacker: http:/yehg.net/lab/projs/files.php/googlehacker.zip",
+        "Stach & Liu's Google Hacking Diggity Project: http://www.stach-liu.com/resources/tools/google-hacking-diggity-project/",
+        "PunkSPIDER: http://punkspider.hyperiongray.com/",
+        "httprint: http://net-square.com/httprint.html",
+        "httprecon: http://www.computec.ch/projekte/httprecon/",
+        "Netcraft: http://www.netcraft.com",
+        "Desenmascarame: http://desenmascara.me"
+      ],
+      "references": [
+        "Web: \"Google Basics: Learn how Google Discovers, Crawls, and Serves Web Pages\" - https://support.google.com/webmasters/answer/70897",
+        "Web: \"Operators and More Search Help\": https:/support.google.com/websearch/answer/136861?hl=en",
+        "Web: \"Google Hacking Database\": http://www.exploit-db.com/google-dorks/",
+        "Whitepapers: Saumil Shah: \"An Introduction to HTTP fingerprinting\" - http://www.net-square.com/httprint_paper.html",
+        "Whitepapers: Anant Shrivastava: \"Web Application Finger Printing\" - http://anantshri.info/articles/web_app_finger_printing.html"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INFO-003",
+    "title": "Review Webserver Metafiles for Information Leakage",
+    "category": "Information Gathering",
+    "content": "This section describes how to test the robots.txt file for information leakage of the web application's directory or folder path(s). Furthermore, the list of directories that are to be avoided by Spiders, Robots, or Crawlers can also be created as a dependency for Map execution paths through application (OTG-INFO-007)",
+    "metadata": {
+      "chunk_id": "003",
+      "key_concepts": [
+        "Information leakage via robots.txt",
+        "Information leakage via META tags",
+        "Directory and folder path disclosure",
+        "Web spider/robot/crawler behavior and directives (User-agent, Disallow, Allow, NOINDEX, NOFOLLOW)",
+        "Misinterpretation of robots.txt as a security enforcement mechanism",
+        "Automated tools for robots.txt analysis (wget, curl, rockspider, Google Webmaster Tools)",
+        "Deep links"
+      ],
+      "tools": [
+        "Browser (View Source function)",
+        "curl",
+        "wget",
+        "rockspider[7]"
+      ],
+      "references": [
+        "\"The Web Robots Pages\" - http://www.robotstxt.org/",
+        "\"Block and Remove Pages Using a robots.txt File\" - https:/support.google.com/webmasters/answer/156449",
+        "(ISC)2 Blog: The Attack of the Spiders from the Clouds\" - http://blog.isc2.org/isc2_blog/2008/07/the-attack-of-t.html",
+        "\"Telstra customer database exposed\" - http://www.smh.com.au/it-pro/security-it/telstra-customer-database-exposed-20111209-1on60.html"
+      ],
+      "related_tests": [
+        "OTG-INFO-007"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "004",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INFO-00X-ReverseIP",
+    "title": "Reverse-IP Services",
+    "category": "Information Gathering",
+    "content": "Reverse-IP services are similar to DNS inverse queries, allowing testers to query a web-based application to discover other domains hosted on the same IP address. Multiple services should be used for comprehensive analysis due to partial and often different results.",
+    "metadata": {
+      "chunk_id": "005",
+      "key_concepts": [
+        "Reverse IP Lookup",
+        "DNS Inverse Query",
+        "Domain Enumeration",
+        "Subdomain Discovery",
+        "Shared Hosting",
+        "Information Leakage",
+        "OSINT"
+      ],
+      "tools": [
+        "DNS lookup tools such as nslookup, dig and similar.",
+        "Search engines (Google, Bing and other major search engines).",
+        "Specialized DNS-related web-based search service: see text.",
+        "Nmap - http://www.insecure.org",
+        "Nessus Vulnerability Scanner - http://www.nessus.org",
+        "Nikto - http:/www.cirt.net/nikto2"
+      ],
+      "references": [
+        "Whitepapers [1] RFC 2616 - Hypertext Transfer Protocol \u2013 HTTP 1.1"
+      ],
+      "related_tests": [
+        "Testing: Spiders, Robots, and Crawlers"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "006",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INFO-007",
+    "title": "Map execution paths through application",
+    "category": "Information Gathering",
+    "content": "Before commencing security testing, understanding the structure of the application is paramount. Without a thorough understanding of the layout of the application, it is unlikely that it will be tested thoroughly.",
+    "metadata": {
+      "chunk_id": "007",
+      "key_concepts": [
+        "Application Structure Mapping",
+        "Code Coverage",
+        "Path Testing",
+        "Data Flow Analysis",
+        "Taint Analysis",
+        "Race Conditions",
+        "Automatic Spidering",
+        "URL Discovery",
+        "Web Service Mapping",
+        "Input Formatting",
+        "External Data Sources (SNMP, Syslog, SMTP, SOAP)"
+      ],
+      "tools": [
+        "OWASP: Zed Attack Proxy (ZAP)",
+        "OWASP: WebScarab",
+        "Burp Suite",
+        "CAT",
+        "TamperIE for Internet Explorer",
+        "Tamper Data for Firefox"
+      ],
+      "references": [
+        "RFC 2616 - Hypertext Transfer Protocol \u2013 HTTP 1.1 - http://tools.ietf.org/html/rfc2616"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-008",
+    "title": "Fingerprint Web Application Fr",
+    "category": "Security Testing",
+    "content": "Information extracted from split_008_43-46_Fingerprint_Web_Application_Fr.pdf.",
+    "metadata": {
+      "chunk_id": "008",
+      "key_concepts": [],
+      "tools": [],
+      "references": [
+        "OWASP Testing Guide"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-009",
+    "title": "Fingerprint Web Application (O",
+    "category": "Security Testing",
+    "content": "Information extracted from split_009_46-49_Fingerprint_Web_Application_(O.pdf.",
+    "metadata": {
+      "chunk_id": "009",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INFO-010",
+    "title": "Map Application Architecture",
+    "category": "Information Gathering",
+    "content": "The complexity of interconnected and heterogeneous web server infrastructure can include hundreds of web applications and makes configuration management and review a fundamental step in testing and deploying every single application. In fact it takes only a single vulnerability to undermine the security of the entire infrastructure, and even small and seemingly unimportant problems may evolve into severe risks for another application on the same server. To address these problems, it is of utmost importance to perform an in-depth review of configuration and known security issues. Before performing an in-depth review it is necessary to map the network and application architecture. The different elements that make up the infrastructure need to be determined to understand how they interact with a web application and how they affect security.",
+    "metadata": {
+      "chunk_id": "010",
+      "key_concepts": [
+        "Application Architecture Mapping",
+        "Network Architecture Mapping",
+        "Component Identification",
+        "Network Segmentation",
+        "Firewall Detection",
+        "Reverse Proxy Detection",
+        "Intrusion Prevention Systems (IPS) Detection",
+        "Web Application Firewall (WAF) Detection",
+        "Information Disclosure",
+        "Blind Penetration Testing",
+        "Configuration Review"
+      ],
+      "tools": [],
+      "references": [
+        "[1]"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "011",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "012",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CONFIG-003",
+    "title": "File Extensions Handling for Sensitive Information",
+    "category": "CONFIG",
+    "content": "File extensions are commonly used in web servers to easily determine which technologies, languages and plugins must be used to fulfill the web request. While this behavior is consistent with RFCs and Web Standards, using standard file extensions provides the penetration tester useful information about the underlying technologies used in a web appliance and greatly simplifies the task of determining the attack scenario to be used on particular technologies. In addition, mis-configuration of web servers could easily reveal confidential information about access credentials. Extension checking is often used to validate files to be uploaded, which can lead to unexpected results because the content is not what is expected, or because of unexpected OS file name handling. Determining how web servers handle requests corresponding to files having different extensions may help in understanding web server behavior depending on the kind of files that are accessed. For example, it can help to understand which file extensions are returned as text or plain versus those that cause execution on the server side. The latter are indicative of technologies, languages or plugins that are used by web servers or application servers, and may provide additional insight on how the web application is engineered. For example, a \"pl\" extension is usually associated with server-side Perl support. However, the file extension alone may be deceptive and not fully conclusive. For example, Perl server-side resources might be renamed to conceal the fact that they are indeed Perl related. See the next section on \"web server components\" for more on identifying server side technologies and components.",
+    "metadata": {
+      "chunk_id": "013",
+      "key_concepts": [
+        "File Extension Handling",
+        "Web Server Configuration",
+        "Sensitive Information Disclosure",
+        "Access Credentials",
+        "File Upload Filters Bypass",
+        "OS File Name Handling",
+        "Server-Side Execution",
+        "Load Balancing",
+        "Heterogeneous Infrastructure Vulnerabilities",
+        "Directory Traversal (implied by related tests)"
+      ],
+      "tools": [
+        "Vulnerability scanners (e.g., Nessus, Nikto)",
+        "wget (http://www.gnu.org/software/wget)",
+        "curl (http://curl.haxx.se)",
+        "Google (for web mirroring tools)"
+      ],
+      "references": [
+        "http://filext.com/ (for a more thorough database of extensions)"
+      ],
+      "related_tests": [
+        "OTG-CONFIG-004"
+      ]
+    }
+  },
+  {
+    "id": "OTG-CONFIG-004",
+    "title": "Review Old, Backup and Unreferenced Files for Sensitive Information",
+    "category": "Configuration Management",
+    "content": "While most of the files within a web server are directly handled by the server itself, it isn't uncommon to find unreferenced or forgotten files that can be used to obtain important information about the infrastructure or the credentials.\nMost common scenarios include the presence of renamed old versions of modified files, inclusion files that are loaded into the language of choice and can be downloaded as source, or even automatic or manual backups in form of compressed archives. Backup files can also be generated automatically by the underlying file system the application is hosted on, a feature usually referred to as \"snapshots\".\nAll these files may grant the tester access to inner workings, back doors, administrative interfaces, or even credentials to connect to the administrative interface or the database server.",
+    "metadata": {
+      "chunk_id": "014",
+      "key_concepts": [
+        "Unreferenced Files",
+        "Forgotten Files",
+        "Backup Files",
+        "Old Versions of Files",
+        "Inclusion Files",
+        "Compressed Archives",
+        "File System Snapshots",
+        "Sensitive Information Disclosure",
+        "Infrastructure Details",
+        "Credentials Disclosure",
+        "Database Credentials",
+        "Configuration Files Disclosure",
+        "Hidden Content References",
+        "Absolute File Paths Disclosure",
+        "Powerful Functionality Disclosure",
+        "Administration Pages",
+        "Directory Traversal",
+        "Source Code Disclosure",
+        "Decompilation",
+        "Reverse Engineering",
+        "Obsolete Logic",
+        "Incorrect Logic",
+        "Application Errors",
+        "Diagnostic Message Display",
+        "Log File Disclosure",
+        "URL Parameters Disclosure",
+        "Session ID Disclosure",
+        "Visited URLs Disclosure",
+        "Directory Listing",
+        "File Extension Handling",
+        "Null Byte Injection",
+        "File Inclusion",
+        "File Name Filter Bypass",
+        "OS File Name Expansion"
+      ],
+      "tools": [
+        "wget",
+        "curl",
+        "google for \"web mirroring tools\"",
+        "Nessus",
+        "Nikto2",
+        "Wikto",
+        "Sam Spade",
+        "Spike proxy",
+        "Xenu",
+        "Dirbuster",
+        "THC-HYDRA",
+        "Web development tools"
+      ],
+      "references": [
+        "http://www.gnu.org/software/wget",
+        "http://curl.haxx.se",
+        "http://www.nessus.org",
+        "http://www.cirt.net/code/nikto.shtml",
+        "http://www.sensepost.com/research/wikto/",
+        "http://www.interlog.com/~tcharron/wgetwin.html",
+        "http://www.samspade.org",
+        "http://www.immunitysec.com/spikeproxy.html",
+        "http://home.snafu.de/tilman/xenulink.html"
+      ],
+      "related_tests": [
+        "OTG-AUTHZ-002",
+        "OTG-AUTHZ-004"
+      ]
+    }
+  },
+  {
+    "id": "OTG-CONFIG-005",
+    "title": "Enumerate Infrastructure and Application Admin Interfaces",
+    "category": "Configuration and Deployment Management Testing",
+    "content": "Administrator interfaces may be present in the application or on the application server to allow certain users to undertake privileged activities on the site. Tests should be undertaken to reveal if and how this privileged functionality can be accessed by an unauthorized or standard user. An application may require an administrator interface to enable a privileged user to access functionality that may make changes to how the site functions. Such changes may include: user account provisioning, site design and layout, data manipulation, configuration changes. In many instances, such interfaces do not have sufficient controls to protect them from unauthorized access. Testing is aimed at discovering these administrator interfaces and accessing functionality intended for the privileged users.",
+    "metadata": {
+      "chunk_id": "015",
+      "key_concepts": [
+        "Administrator Interfaces",
+        "Privileged Access",
+        "Unauthorized Access",
+        "Information Disclosure",
+        "Default Credentials",
+        "Brute Force",
+        "Parameter Tampering",
+        "Hidden Fields",
+        "Cookie Manipulation",
+        "Directory and File Enumeration",
+        "Source Code Review",
+        "Documentation Review",
+        "Alternative Server Ports",
+        "Privilege Escalation",
+        "Insecure Direct Object References",
+        "Authorization Schema Bypass",
+        "Configuration Management",
+        "Hardening"
+      ],
+      "tools": [
+        "Dirbuster This currently inactive OWASP project is still a great tool for brute forcing directories and files on the server.",
+        "THC-HYDRA is a tool that allows brute-forcing of many interfaces, including form-based HTTP authentication.",
+        "A brute forcer is much better when it uses a good dictionary, for"
+      ],
+      "references": [],
+      "related_tests": [
+        "OTG-AUTHZ-002",
+        "OTG-AUTHZ-004"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "016",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CONFIG-007",
+    "title": "Test HTTP Strict Transport Security",
+    "category": "Configuration Management",
+    "content": "The HTTP Strict Transport Security (HSTS) header is a mechanism that web sites have to communicate to the web browsers that all traffic exchanged with a given domain must always be sent over https, this will help protect the information from being passed over unencrypted requests.",
+    "metadata": {
+      "chunk_id": "017",
+      "key_concepts": [
+        "HTTP Strict Transport Security (HSTS)",
+        "HTTPS Enforcement",
+        "HTTP Header Directives",
+        "max-age directive",
+        "includeSubDomains directive",
+        "Unencrypted Traffic",
+        "Man-in-the-Middle (MITM) Attack",
+        "Untrusted Certificates",
+        "Protocol Downgrade Attacks",
+        "Insecure Link Handling"
+      ],
+      "tools": [
+        "curl",
+        "Interception Proxy"
+      ],
+      "references": [
+        "OWASP HTTP Strict Transport Security - https://www.owasp.org/index.php/HTTP_Strict_Transport_Security",
+        "OWASP Appsec Tutorial Series - Episode 4: Strict Transport Security - http://www.youtube.com/watch?v=zEV3HOuM_Vw",
+        "HSTS Specification: http://tools.ietf.org/html/rfc6797"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CONFIG-008",
+    "title": "Test RIA cross domain policy",
+    "category": "Configuration Testing",
+    "content": "Rich Internet Applications (RIA) have adopted Adobe's crossdomain.xml policy files to allow for controlled cross domain access to data and service consumption using technologies such as Oracle Java, Silverlight, and Adobe Flash. Therefore, a domain can grant remote access to its services from a different domain. However, often the policy files that describe the access restrictions are poorly configured. Poor configuration of the policy files enables Cross-site Request Forgery attacks, and may allow third parties to access sensitive data meant for the user.",
+    "metadata": {
+      "chunk_id": "018",
+      "key_concepts": [
+        "Rich Internet Applications (RIA)",
+        "Adobe crossdomain.xml",
+        "Microsoft clientaccesspolicy.xml",
+        "Cross-domain policy files",
+        "Cross-domain access",
+        "Policy file misconfiguration",
+        "Overly permissive policies",
+        "Cross-site Request Forgery (CSRF)",
+        "Sensitive data exposure",
+        "Master policy files",
+        "Sockets permissions",
+        "Header permissions",
+        "HTTP/HTTPS access permissions",
+        "Cryptographic credentials",
+        "Server response manipulation (as policy files)",
+        "File upload vulnerability (for policy files)"
+      ],
+      "tools": [
+        "Nikto",
+        "OWASP Zed Attack Proxy Project",
+        "W3af"
+      ],
+      "references": [
+        "UCSD: \"Analyzing the Crossdomain Policies of Flash Applications\" - http://cseweb.ucsd.edu/~hovav/dist/crossdomain.pdf",
+        "Adobe: \"Cross-domain policy file specification\" - http://www.adobe.com/devnet/articles/crossdomain_policy_file_spec.html",
+        "Adobe: \"Cross-domain policy file usage recommendations for Flash Player\" - http://www.adobe.com/devnet/flashplayer/articles/cross_domain_policy.html",
+        "Oracle: \"Cross-Domain XML Support\" - http://www.oracle.com/technetwork/java/javase/plugin2-142482.html#CROSSDOMAINXML",
+        "MSDN: \"Making a Service Available Across Domain Boundaries\""
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-IDENT-001",
+    "title": "Test Role Definitions",
+    "category": "Identity Management Testing",
+    "content": "It is common in modern enterprises to define system roles to manage users and authorization to system resources. In most system implementations it is expected that at least two roles exist, administrators and regular users. The first representing a role that permits access to privileged and sensitive functionality and information, the second representing a role that permits access to regular business functionality and information. Well developed roles should align with business processes which are supported by the application. It is important to remember that cold, hard authorization isn't the only way to manage access to system objects. In more trusted environments where confidentiality is not critical, softer controls such as application workflow and audit logging can support data integrity requirements while not restricting user access to functionality or creating complex role structures that are difficult to manage. Its important to consider the Goldilocks principle when role engineering, in that defining too few, broad roles (thereby exposing access to functionality users don't require) is as bad as too many, tightly tailored roles (thereby restricting access to functionality users do require).",
+    "metadata": {
+      "chunk_id": "019",
+      "key_concepts": [
+        "System Roles",
+        "User Authorization",
+        "Access Control",
+        "Privilege Management",
+        "Role Engineering",
+        "Separation of Duties",
+        "Over-privileged Roles",
+        "Under-privileged Roles",
+        "Inadequate Role Definitions",
+        "Access Policy",
+        "Application Workflow",
+        "Audit Logging"
+      ],
+      "tools": [
+        "Spidering tools"
+      ],
+      "references": [
+        "Role Engineering for Enterprise Security Management, E Coyne & J Davis, 2007",
+        "Role engineering and RBAC standards"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "020",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "021",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "022",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-AUTHN-003",
+    "title": "Testing for Weak lock out mechanism",
+    "category": "Authentication Testing",
+    "content": "Account lockout mechanisms are used to mitigate brute force password guessing attacks. Accounts are typically locked after 3 to 5 unsuccessful login attempts and can only be unlocked after a predetermined period of time, via a self-service unlock mechanism, or intervention by an administrator. Account lockout mechanisms require a balance between protecting accounts from unauthorized access and protecting users from being denied authorized access.\nNote that this test should cover all aspects of authentication where lockout mechanisms would be appropriate, e.g. when the user is presented with security questions during forgotten password mechanisms (see Testing for Weak security question/answer (OTG-AUTHN-008)).",
+    "metadata": {
+      "chunk_id": "023",
+      "key_concepts": [
+        "Brute Force Attacks",
+        "Password Guessing",
+        "Account Lockout Mechanisms",
+        "Self-service Unlock",
+        "Administrator Intervention",
+        "Denial of Service (DoS)",
+        "CAPTCHA Bypass",
+        "Unlock Mechanism Weaknesses",
+        "Account Unlocking"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": [
+        "OTG-AUTHN-008"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "024",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-AUTHN-005",
+    "title": "Testing for Vulnerable Remember Password",
+    "category": "Authentication",
+    "content": "Browsers will sometimes ask a user if they wish to remember the password that they just entered. The browser will then store the password, and automatically enter it whenever the same authentication form is visited. This is a convenience for the user. Additionally some websites will offer custom \"remember me\" functionality to allow users to persist log ins on a specific client system. Having the browser store passwords is not only a convenience for end-users, but also for an attacker. If an attacker can gain access to the victim's browser (e.g. through a Cross Site Scripting attack, or through a shared computer), then they can retrieve the stored passwords. It is not uncommon for browsers to store these passwords in an easily retrievable manner, but even if the browser were to store the passwords encrypted and only retrievable through the use of a master password, an attacker could retrieve the password by visiting the target web application's authentication form, entering the victim's username, and letting the browser to enter the password. Additionally where custom \"remember me\" functions are put in place weaknesses in how the token is stored on the client PC (for example using base64 encoded credentials as the token) could expose the users passwords. Since early 2014 most major browsers will override any use of autocomplete=\"off\" with regards to password forms and as a result previous checks for this are not required and recommendations should not commonly be given for disabling this feature. However this can still apply to things like secondary secrets which may be stored in the browser inadvertently.",
+    "metadata": {
+      "chunk_id": "025",
+      "key_concepts": [
+        "Password storage in browsers",
+        "Remember me functionality",
+        "Client-side token storage",
+        "Cross-Site Scripting (XSS)",
+        "Shared computer access",
+        "Credential retrieval",
+        "Weak hashing algorithms",
+        "Insecure cookie storage",
+        "Password recovery forms",
+        "Account unlock forms",
+        "Base64 encoded credentials"
+      ],
+      "tools": [
+        "WebScarab",
+        "WebGoat",
+        "OWASP Zed Attack Proxy (ZAP)"
+      ],
+      "references": [
+        "Mark Roxberry: \"PHPBB 2.0.13 vulnerability\"",
+        "David Endler: \"Session ID Brute Force Exploitation and Prediction\" - http://www.cgisecurity.com/lib/SessionIDs.pdf"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-AUTHN-007",
+    "title": "Testing for Weak password policy",
+    "category": "Authentication Testing",
+    "content": "The most prevalent and most easily administered authentication mechanism is a static password. The password represents the keys to the kingdom, but is often subverted by users in the name of usability. In each of the recent high profile hacks that have revealed user credentials, it is lamented that most common passwords are still: 123456, password and qwerty.",
+    "metadata": {
+      "chunk_id": "026",
+      "key_concepts": [
+        "Weak password policy",
+        "Static password authentication",
+        "Password guessing",
+        "Brute force attacks",
+        "Password length requirements",
+        "Password complexity requirements",
+        "Password reuse policy",
+        "Password aging policy",
+        "Account lockout policy",
+        "Password history",
+        "Username/personal info in password"
+      ],
+      "tools": [],
+      "references": [
+        "Brute Force Attacks",
+        "Password length & complexity"
+      ],
+      "related_tests": [
+        "OTG-AUTHN-009"
+      ]
+    }
+  },
+  {
+    "id": "OTG-AUTHN-008",
+    "title": "Testing for Weak Security Questions",
+    "category": "Authentication Testing",
+    "content": "Security questions and answers rely on the secrecy of the answer. Questions and answers should be chosen so that the answers are only known by the account holder. However, although a lot of answers may not be publicly known, most of the questions that websites implement promote answers that are pseudo-private. The majority of pre-generated questions are fairly simplistic in nature and can lead to insecure answers. The problem with having users generate their own questions is that it allows them to generate very insecure questions, or even bypass the whole point of having a security question in the first place. The key to successfully exploiting and bypassing a weak security question scheme is to find a question or set of questions which give the possibility of easily finding the answers. Always look for questions which can give you the greatest statistical chance of guessing the correct answer, if you are completely unsure of any of the answers. In the end, a security question scheme is only as strong as the weakest question.",
+    "metadata": {
+      "chunk_id": "027",
+      "key_concepts": [
+        "Security Questions",
+        "Password Recovery",
+        "Pre-generated Questions",
+        "Self-generated Questions",
+        "Guessing Attacks",
+        "Brute Force Attacks",
+        "Social Engineering",
+        "Information Disclosure",
+        "Account Takeover",
+        "Denial of Service (via lockout)",
+        "User Enumeration"
+      ],
+      "tools": [],
+      "references": [
+        "The Curse of the Secret Question"
+      ],
+      "related_tests": [
+        "OTG-IDENT-004",
+        "OTG-AUTHN-003"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "028",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-AUTHZ-001",
+    "title": "Testing Directory traversal/file include",
+    "category": "Authorization",
+    "content": "Many web applications use and manage files as part of their daily operation. Using input validation methods that have not been well designed or deployed, an aggressor could exploit the system in order to read or write files that are not intended to be accessible. In particular situations, it could be possible to execute arbitrary code or system commands. Traditionally, web servers and web applications implement authentication mechanisms to control access to files and resources. Web servers try to confine users' files inside a \"root directory\" or \"web document root\", which represents a physical directory on the file system. Users have to consider this directory as the base directory into the hierarchical structure of the web application. The definition of the privileges is made using Access Control Lists (ACL) which identify which users or groups are supposed to be able to access, modify, or execute a specific file on the server. These mechanisms are designed to prevent malicious users from accessing sensitive files (for example, the common /etc/passwd file on a UNIX-like platform) or to avoid the execution of system commands. Many web applications use server-side scripts to include different kinds of files. It is quite common to use this method to manage images, templates, load static texts, and so on. Unfortunately, these applications expose security vulnerabilities if input parameters (i.e., form parameters, cookie values) are not correctly validated. In web servers and web applications, this kind of problem arises in path traversal/file include attacks. By exploiting this kind of vulnerability, an attacker is able to read directories or files which they normally couldn't read, access data outside the web document root, or include scripts and other kinds of files from external websites. For the purpose of the OWASP Testing Guide, only the security threats related to web applications will be considered and not threats to web servers (e.g., the infamous \"%5c escape code\" into Microsoft IIS web server). Further reading suggestions will be provided in the references section for interested readers. This kind of attack is also known as the dot-dot-slash attack (../), directory traversal, directory climbing, or backtracking. During an assessment, to discover path traversal and file include flaws, testers need to perform two different stages: (a) Input Vectors Enumeration (a systematic evaluation of each input vector) (b) Testing Techniques (a methodical evaluation of each attack technique used by an attacker to exploit the vulnerability)",
+    "metadata": {
+      "chunk_id": "029",
+      "key_concepts": [
+        "Directory Traversal",
+        "File Inclusion",
+        "Path Traversal",
+        "Dot-dot-slash attack",
+        "Directory climbing",
+        "Backtracking",
+        "Input Validation Bypass",
+        "Arbitrary Code Execution",
+        "System Commands Execution",
+        "Access Control Lists (ACL)",
+        "Web Document Root",
+        "Sensitive Files",
+        "/etc/passwd",
+        "Server-side scripts",
+        "External File Inclusion",
+        "URL Encoding",
+        "Double URL Encoding",
+        "Unicode/UTF-8 Encoding",
+        "Null Byte Injection",
+        "File Extension Controls",
+        "Windows Shell Path Manipulation",
+        "Windows API Filename Parsing",
+        "Windows UNC Filepaths",
+        "SMB Shares",
+        "Windows NT Device Namespace",
+        "Input Vectors Enumeration",
+        "Testing Techniques"
+      ],
+      "tools": [
+        "DotDotPwn - The Directory Traversal Fuzzer - http://dotdotpwn.sectester.net",
+        "Path Traversal Fuzz Strings (from WFuzz Tool) - http://code.google.com/p/wfuzz/source/browse/trunk/wordlist/Injections/Traversal.txt",
+        "Web Proxy (Burp Suite[2], Paros[3], WebScarab[4],OWASP: Zed Attack Proxy (ZAP)[5])",
+        "Enconding/Decoding tools",
+        "String searcher \"grep\" - http://www.gnu.org/software/grep/"
+      ],
+      "references": [
+        "phpBB Attachment Mod Directory Traversal HTTP POST Injection - http:/archives.neohapsis.com/archives/fulldisclosure/2004-12/0290.html[6]",
+        "Windows File Pseudonyms: Pwnage and Poetry - http://www.slideshare.net/BaronZor/windows-file-pseudonyms[7]"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-AUTHZ-002",
+    "title": "Testing for Bypassing Authorization Schema",
+    "category": "Authorization Testing",
+    "content": "This kind of test focuses on verifying how the authorization schema has been implemented for each role or privilege to get access to reserved functions and resources.",
+    "metadata": {
+      "chunk_id": "030",
+      "key_concepts": [
+        "Authorization Bypass",
+        "Access Control Bypass",
+        "Role-based Access Control (RBAC) Flaws",
+        "Privilege Escalation (Horizontal/Vertical)",
+        "Unauthenticated Access to Restricted Resources",
+        "Post-Authentication Authorization Flaws",
+        "Parameter Tampering",
+        "Forced Browsing",
+        "Administrative Function Access"
+      ],
+      "tools": [
+        "OWASP WebScarab",
+        "OWASP Zed Attack Proxy (ZAP)"
+      ],
+      "references": [
+        "phpBB Attachment Mod Directory Traversal HTTP POST Injection - http://archives.neohapsis.com/archives/fulldisclosure/2004-12/0290.html",
+        "Windows File Pseudonyms: Pwnage and Poetry - http://www.slideshare.net/BaronZor/windows-file-pseudonyms"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-AUTHZ-004",
+    "title": "Testing for Insecure Direct Object References",
+    "category": "Authorization Testing",
+    "content": "Insecure Direct Object References occur when an application provides direct access to objects based on user-supplied input. As a result of this vulnerability attackers can bypass authorization and access resources in the system directly, for example database records or files.",
+    "metadata": {
+      "chunk_id": "031",
+      "key_concepts": [
+        "Insecure Direct Object References (IDOR)",
+        "Authorization Bypass",
+        "Direct Object Access",
+        "User-Supplied Input",
+        "Insufficient Authorization Checks",
+        "Database Record Access",
+        "File Access",
+        "Application Page Access",
+        "Privilege Escalation",
+        "Hidden Field Modification",
+        "Parameter Tampering"
+      ],
+      "tools": [
+        "OWASP WebScarab: OWASP WebScarab Project",
+        "OWASP Zed Attack Proxy (ZAP)"
+      ],
+      "references": [
+        "Wikipedia - Privilege Escalation: http://en.wikipedia.org/wiki/Privilege_escalation"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-032",
+    "title": "Testing for Bypassing Session ",
+    "category": "Security Testing",
+    "content": "Information extracted from split_032_87-91_Testing_for_Bypassing_Session_.pdf. This test appears to be related to Testing for Bypassing Session .",
+    "metadata": {
+      "chunk_id": "032",
+      "key_concepts": [
+        ""
+      ],
+      "tools": [],
+      "references": [
+        "OWASP Testing Guide"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-SESS-002",
+    "title": "Testing for cookies attributes",
+    "category": "Session Management Testing",
+    "content": "Cookies are often a key attack vector for malicious users (typically targeting other users) and the application should always take due diligence to protect cookies. This section looks at how an application can take the necessary precautions when assigning cookies, and how to test that these attributes have been correctly configured.",
+    "metadata": {
+      "chunk_id": "033",
+      "key_concepts": [
+        "Cookies as attack vectors",
+        "Session authorization token",
+        "Authentication token",
+        "Temporary data container",
+        "Session hijacking",
+        "Cross-site scripting (XSS)",
+        "Unencrypted session sniffing",
+        "Stateless HTTP protocol",
+        "Set-Cookie directive",
+        "Cookie attributes",
+        "Secure cookie attribute",
+        "HttpOnly cookie attribute",
+        "Domain cookie attribute",
+        "Path cookie attribute",
+        "Expires cookie attribute",
+        "Clear text cookie transmission",
+        "Client-side script access to cookies",
+        "Loose domain attribute configuration",
+        "Loose path attribute configuration",
+        "Persistent cookies",
+        "Session-only cookies"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-SESS-002",
+    "title": "Testing for Cookie Attribute Vulnerabilities",
+    "category": "Session Management Testing",
+    "content": "This test focuses on identifying vulnerabilities related to insecure cookie attribute configurations. By using an intercepting proxy, testers can trap and inspect responses where cookies are set, specifically checking for the proper use of Secure, HttpOnly, Domain, Path, and Expires attributes to prevent issues like session hijacking, information disclosure, and client-side script access to cookies.",
+    "metadata": {
+      "chunk_id": "034",
+      "key_concepts": [
+        "Cookie Attributes (Secure, HttpOnly, Domain, Path, Expires)",
+        "Session Tokens",
+        "Encrypted Communication (HTTPS)",
+        "Insecure Communication (HTTP)",
+        "Cross-Site Scripting (XSS)",
+        "Session Hijacking",
+        "Information Disclosure",
+        "Cookie Replay Attacks",
+        "Loose Domain Configuration",
+        "Loose Path Configuration",
+        "Client-side Script Access to Cookies"
+      ],
+      "tools": [
+        "OWASP Zed Attack Proxy Project",
+        "TamperIE (http://www.bayden.com/TamperIE/)",
+        "Tamper Data (https://addons.mozilla.org/en-US/firefox/addon/966)"
+      ],
+      "references": [
+        "RFC 2965 - HTTP State Management Mechanism - http://tools.ietf.org/html/rfc2965",
+        "RFC 2616 - Hypertext Transfer Protocol - HTTP 1.1 - http://tools.ietf.org/html/rfc2616",
+        "The important \"expires\" attribute of Set-Cookie http://seckb.yehg.net/2012/02/important-expires-attribute-of-set.html",
+        "HttpOnly Session ID in URL and Page Body http://seckb.yehg.net/2012/06/httponly-session-id-in-url-and-page.html"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-SESS-004",
+    "title": "Testing for Exposed Session Variables",
+    "category": "Session Management Testing",
+    "content": "The Session Tokens (Cookie, SessionID, Hidden Field), if exposed, will usually enable an attacker to impersonate a victim and access the application illegitimately. It is important that they are protected from eavesdropping at all times, particularly whilst in transit between the client browser and the application servers.",
+    "metadata": {
+      "chunk_id": "035",
+      "key_concepts": [
+        "Session Tokens",
+        "Cookie",
+        "SessionID",
+        "Hidden Field",
+        "Impersonation",
+        "Eavesdropping",
+        "Session Hijacking",
+        "Session Fixation",
+        "Transport Security",
+        "SSL Encryption",
+        "Cryptographic Hashing",
+        "Data in Transit Protection",
+        "Secure/Non-Secure Site Segregation"
+      ],
+      "tools": [
+        "Hijack - a numeric session hijacking tool - http://yehg.net/lab/projs/files.php/jhijackv0.2beta.zip",
+        "OWASP WebScarab: OWASP_WebScarab_Project"
+      ],
+      "references": [
+        "Whitepapers",
+        "Session Fixation",
+        "ACROS Security: http://www.acrossecurity.com/papers/session_fixation.pdf",
+        "Chris Shiflett: http://shiflett.org/articles/session-fixation"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "036",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-SESS-006",
+    "title": "Testing for logout functionality",
+    "category": "Session Management Testing",
+    "content": "Session termination is an important part of the session lifecycle. Reducing to a minimum the lifetime of the session tokens decreases the likelihood of a successful session hijacking attack. This can be seen as a control against preventing other attacks like Cross Site Scripting and Cross Site Request Forgery. Such attacks have been known to rely on a user having an authenticated session present. Not having a secure session termination only increases the attack surface for any of these attacks.\nA secure session termination requires at least the following components:\n\u25a0 Availability of user interface controls that allow the user to manually log out.\n\u25a0 Session termination after a given amount of time without activity (session timeout).\n\u25a0 Proper invalidation of server-side session state.\nThere are multiple issues which can prevent the effective termination of a session. For the ideal secure web application, a user should be able to terminate at any time through the user interface. Every page should contain a log out button on a place where it is directly visible. Unclear or ambiguous log out functions could cause the user not trusting such functionality.\nAnother common mistake in session termination is that the client-side session token is set to a new value while the server-side state remains active and can be reused by setting the session cookie back to the previous value. Sometimes only a confirmation message is shown to the user without performing any further action. This should be avoided.\nUsers of web browsers often don't mind that an application is still open and just close the browser or a tab. A web application should be aware of this behavior and terminate the session automatically on the server-side after a defined amount of time.\nThe usage of a single sign-on (SSO) system instead of an application-specific authentication scheme often causes the coexistence of multiple sessions which have to be terminated separately. For instance, the termination of the application-specific session does not terminate the session in the SSO system. Navigating back to the SSO portal offers the user the possibility to log back in to the application where the log out was performed just before. On the other side a log out function in a SSO system does not necessarily cause session termination in connected applications.",
+    "metadata": {
+      "chunk_id": "037",
+      "key_concepts": [
+        "Session termination",
+        "Session lifecycle",
+        "Session tokens",
+        "Session hijacking",
+        "Cross Site Scripting (XSS)",
+        "Cross Site Request Forgery (CSRF)",
+        "Authenticated session",
+        "Attack surface",
+        "User interface controls",
+        "Manual logout",
+        "Session timeout",
+        "Server-side session state invalidation",
+        "Client-side session token manipulation",
+        "Session cookie reuse",
+        "Single Sign-On (SSO) environments",
+        "Global session termination"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-SESS-007",
+    "title": "Test Session Timeout",
+    "category": "Session Management Testing",
+    "content": "In this phase testers check that the application automatically logs out a user when that user has been idle for a certain amount of time, ensuring that it is not possible to \"reuse\" the same session and that no sensitive data remains stored in the browser cache.\nAll applications should implement an idle or inactivity timeout for sessions. This timeout defines the amount of time a session will remain active in case there is no activity by the user, closing and invalidating the session upon the defined idle period since the last HTTP request received by the web application for a given session ID. The most appropriate timeout should be a balance between security (shorter timeout) and usability (longer timeout) and heavily depends on the sensitivity level of the data handled by the application. For example, a 60 minute log out time for a public forum can be acceptable, but such a long time would be too much in a home banking application (where a maximum timeout of 15 minutes is recommended). In any case, any application that does not enforce a timeout-based log out should be considered not secure, unless such behavior is required by a specific functional requirement.\nThe idle timeout limits the chances that an attacker has to guess and use a valid session ID from another user, and under certain circumstances could protect public computers from session reuse. However, if the attacker is able to hijack a given session, the idle timeout does not limit the attacker's actions, as he can generate activity on the session periodically to keep the session active for longer periods of time.\nSession timeout management and expiration must be enforced server-side. If some data under the control of the client is used to enforce the session timeout, for example using cookie values or other client parameters to track time references (e.g. number of minutes since log in time), an attacker could manipulate these to extend the session duration. So the application has to track the inactivity time on the server side and, after the timeout is expired, automatically invalidate the current user's session and delete every data stored on the client.\nBoth actions must be implemented carefully, in order to avoid introducing weaknesses that could be exploited by an attacker to gain unauthorized access if the user forgot to log out from the application. More specifically, as for the log out function, it is important to ensure that all session tokens (e.g. cookies) are properly destroyed or made unusable, and that proper controls are enforced at the server side to prevent the reuse of session tokens. If such actions are not properly carried out, an attacker could replay these session tokens in order to \"resurrect\" the session of a legitimate user and impersonate him/her (this attack is usually known as 'cookie replay'). Of course, a mitigating factor is that the attacker needs to be able to access those tokens (which are stored on the victim's PC), but, in a variety of cases, this may not be impossible or particularly difficult.\nThe most common scenario for this kind of attack is a public computer that is used to access some private information (e.g., web mail, online bank account). If the user moves away from the computer without explicitly logging out and the session timeout is not implemented on the application, then an attacker could access to the same account by simply pressing the \"back\" button of the browser.",
+    "metadata": {
+      "chunk_id": "038",
+      "key_concepts": [
+        "Session Timeout",
+        "Idle Timeout",
+        "Inactivity Timeout",
+        "Session Invalidation",
+        "Session Reuse",
+        "Cookie Replay Attack",
+        "Session Hijacking",
+        "Client-side Session Enforcement",
+        "Server-side Session Enforcement",
+        "Session Token Manipulation",
+        "Unprotected Session Identifiers",
+        "Public Computer Security",
+        "Forms Authentication"
+      ],
+      "tools": [
+        "\"Burp Suite - Repeater\" - http://portswigger.net/burp/repeater.html"
+      ],
+      "references": [
+        "\"The FormsAuthentication.SignOut method does not prevent cookie reply attacks in ASP.NET applications\" - http://support.microsoft.com/default.aspx?scid=kb;en-us;900111",
+        "\"Cookie replay attacks in ASP.NET when using forms authentication\" - https://www.vanstechelman.eu/content/cookie-replay-attacks-in-aspnet-when-using-forms-authentication"
+      ],
+      "related_tests": [
+        "OTG-SESS-006"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "039",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "040",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-003",
+    "title": "Testing for HTTP Verb Tampering",
+    "category": "Input Validation",
+    "content": "The HTTP specification includes request methods other than the standard GET and POST requests. A standards compliant web server may respond to these alternative methods in ways not anticipated by developers. Although the common description is 'verb' tampering, the HTTP 1.1 standard refers to these request types as different HTTP 'methods.'",
+    "metadata": {
+      "chunk_id": "041",
+      "key_concepts": [
+        "HTTP Verb Tampering",
+        "HTTP Methods",
+        "Non-standard HTTP Methods",
+        "GET",
+        "POST",
+        "OPTIONS",
+        "HEAD",
+        "PUT",
+        "DELETE",
+        "TRACE",
+        "CONNECT",
+        "PROPFIND",
+        "PROPPATCH",
+        "MKCOL",
+        "COPY",
+        "MOVE",
+        "LOCK",
+        "UNLOCK",
+        "WebDAV extensions",
+        "Information Disclosure",
+        "Authentication Bypass",
+        "Web Application Firewall (WAF)"
+      ],
+      "tools": [
+        "netcat",
+        "telnet",
+        "Text editor"
+      ],
+      "references": [
+        "HTTP 1.1 specification [1]",
+        "Web Distributed Authoring and Version (WebDAV) extensions [2]",
+        "Web Distributed Authoring and Version (WebDAV) extensions [3]",
+        "HTML standard [4]"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-004",
+    "title": "Testing for HTTP Parameter pollution",
+    "category": "Input Validation Testing",
+    "content": "Supplying multiple HTTP parameters with the same name may cause an application to interpret values in unanticipated ways. By exploiting these effects, an attacker may be able to bypass input validation, trigger application errors or modify internal variables values. As HTTP Parameter Pollution (in short HPP) affects a building block of all web technologies, server and client side attacks exist. Current HTTP standards do not include guidance on how to interpret multiple input parameters with the same name. For instance, RFC 3986 simply defines the term Query String as a series of field-value pairs and RFC 2396 defines classes of reversed and unreserved query string characters. Without a standard in place, web application components handle this edge case in a variety of ways (see the table below for details). By itself, this is not necessarily an indication of vulnerability. However, if the developer is not aware of the problem, the presence of duplicated parameters may produce an anomalous behavior in the application that can be potentially exploited by an attacker.",
+    "metadata": {
+      "chunk_id": "042",
+      "key_concepts": [
+        "HTTP Parameter Pollution (HPP)",
+        "Input Validation Bypass",
+        "Application Errors",
+        "Internal Variable Modification",
+        "Web Application Firewall (WAF) Bypass",
+        "Cross-Site Scripting (XSS)",
+        "Authentication Bypass",
+        "Client-side HPP",
+        "Server-side HPP",
+        "Impedance Mismatch",
+        "Query String Interpretation",
+        "RFC 3986",
+        "RFC 2396"
+      ],
+      "tools": [
+        "OWASP ZAP HPP Passive/Active Scanners [1]",
+        "HPP Finder (Chrome Plugin) [2]"
+      ],
+      "references": [
+        "Arshan Dabirsiaghi: \"Bypassing URL Authentication and Authorization with HTTP Verb Tampering\" - http://www.aspectsecurity.com/research-presentations/bypassing-vbaac-with-http-verb-tampering",
+        "Media:AppsecEU09_CarettoniDiPaola_v0.8.pdf",
+        "HTTP Parameter Pollution - Luca Carettoni, Stefano di Paola [3]",
+        "Split and Join (Bypassing Web Application Firewalls with HTTP Parameter Pollution) - Lavakumar Kuppan [4]",
+        "Client-side Http Parameter Pollution Example (Yahoo! Classic Mail flaw) - Stefano di Paola [5]",
+        "How to Detect HTTP Parameter Pollution Attacks - Chrysostomos Daniel [6]",
+        "CAPEC-460: HTTP Parameter Pollution (HPP) - Evgeny Lebanidze [7]",
+        "Automated Discovery of Parameter Pollution Vulnerabilities in Web Applications - Marco Balduzzi, Carmen Torrano Gimenez, Davide Balzarotti, Engin Kirda [8]",
+        "RFC 3986",
+        "RFC 2396"
+      ],
+      "related_tests": [
+        "OTG-INPVAL-005"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "043",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-005",
+    "title": "Testing for NoSQL injection",
+    "category": "Input Validation Testing",
+    "content": "NoSQL databases provide looser consistency restrictions than traditional SQL databases. By requiring fewer relational constraints and consistency checks, NoSQL databases often offer performance and scaling benefits. Yet these databases are still potentially vulnerable to injection attacks, even if they aren't using the traditional SQL syntax. Because these NoSQL injection attacks may execute within a procedural [1] language, rather than in the declarative[2] SQL language, the potential impacts are greater than traditional SQL injection.\nNoSQL database calls are written in the application's programming language, a custom API call, or formatted according to a common convention (such as XML, JSON, LINQ, etc). Malicious input targeting those specifications may not trigger the primarily application sanitization checks. For example, filtering out common HTML special characters such as < > &; will not prevent attacks against a JSON API, where special characters include / { } :.\nThere are now over 150 NoSQL databases available[3] for use within an application, providing APIs in a variety of languages and relationship models. Each offers different features and restrictions. Because there is not a common language between them, example injection code will not apply across all NoSQL databases. For this reason, anyone testing for NoSQL injection attacks will need to familiarize themselves with the syntax, data model, and underlying programming language in order to craft specific tests.\nNoSQL injection attacks may execute in different areas of an application than traditional SQL injection. Where SQL injection would execute within the database engine, NoSQL variants may execute during within the application layer or the database layer, depending on the NoSQL API used and data model. Typically NoSQL injection attacks will execute where the attack string is parsed, evaluated, or concatenated into a NoSQL API call.\nAdditional timing attacks may be relevant to the lack of concurrency checks within a NoSQL database. These are not covered under injection testing. At the time of writing MongoDB is the most widely used NoSQL database, and so all examples will feature MongoDB APIs.",
+    "metadata": {
+      "chunk_id": "044",
+      "key_concepts": [
+        "NoSQL Databases",
+        "Injection Attacks",
+        "Procedural Language Execution",
+        "Declarative Language",
+        "Custom API Calls",
+        "XML Injection",
+        "JSON Injection",
+        "LINQ Injection",
+        "Input Sanitization Bypass",
+        "Special Characters (/, {, }, :)",
+        "MongoDB",
+        "BSON (Binary JSON)",
+        "JavaScript Expressions",
+        "$where Operator",
+        "Timing Attacks",
+        "Arbitrary Code Execution",
+        "CPU Exhaustion",
+        "HTTP Parameter Pollution",
+        "Reserved Variable Names",
+        "Operator Replacement"
+      ],
+      "tools": [],
+      "references": [
+        "https://media.blackhat.com/bh-us-11/Sullivan/BH_US_11_Sullivan_Server_Side_WP.pdf",
+        "http://blogs.adobe.com/asset/files/2011/04/NoSQL-But-Even-Less-Security.pdf",
+        "http://erlend.oftedal.no/blog/?blogid=110",
+        "http://www.syhunt.com/?n=Articles.NoSQLInjection",
+        "http://docs.mongodb.org/manual/faq/developers/#how-does-mongodb-address-sql-or-query-injection",
+        "http://php.net/manual/en/mongocollection.find.php",
+        "http:/blog.websecurify.com/2014/08/hacking-nodejs-and-mongodb.html",
+        "http://blog.websecurify.com/2014/08/attacks-nodejs-and-mongodb-part-to.html"
+      ],
+      "related_tests": [
+        "OTG-INPVAL-004"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "045",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "046",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "047",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-009",
+    "title": "Testing for SSI Injection",
+    "category": "Input Validation",
+    "content": "Web servers usually give developers the ability to add small pieces of dynamic code inside static HTML pages, without having to deal with full-fledged server-side or client-side languages. This feature is incarnated by the Server-Side Includes (SSI). In SSI injection testing, we test if it is possible to inject into the application data that will be interpreted by SSI mechanisms. A successful exploitation of this vulnerability allows an attacker to inject code into HTML pages or even perform remote code execution.",
+    "metadata": {
+      "chunk_id": "048",
+      "key_concepts": [
+        "Server-Side Includes (SSI)",
+        "SSI Injection",
+        "Dynamic Code Injection",
+        "Remote Code Execution (RCE)",
+        "Input Validation Bypass",
+        "Code Execution",
+        "File Inclusion",
+        "System Command Execution",
+        "HTML Page Manipulation"
+      ],
+      "tools": [
+        "XML Injection Fuzz Strings (from wfuzz tool) - https://wfuzz.googlecode.com/svn/trunk/wordlist/Injections/XML.txt"
+      ],
+      "references": [
+        "Alex Stamos: \"Attacking Web Services\" - http://www.owasp.org/images/d/d1/AppSec2005DC-Alex_Stamos-Attacking_Web_Services.ppt",
+        "Gregory Steuck, \"XXE (Xml external Entity) attack\", http://www.securityfocus.com/archive/1/297714"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-010",
+    "title": "Testing for XPath Injection",
+    "category": "Input Validation Testing",
+    "content": "XPath is a language that has been designed and developed primarily to address parts of an XML document. In XPath injection testing, we test if it is possible to inject XPath syntax into a request interpreted by the application, allowing an attacker to execute user-controlled XPath queries.When successfully exploited, this vulnerability may allow an attacker to bypass authentication mechanisms or access information without proper authorization.",
+    "metadata": {
+      "chunk_id": "049",
+      "key_concepts": [
+        "XPath",
+        "XML Document Parsing",
+        "XPath Injection",
+        "User-controlled XPath Queries",
+        "Authentication Bypass",
+        "Unauthorized Information Access",
+        "SQL Injection (analogy)",
+        "Blind XPath Injection",
+        "Syntax Errors",
+        "Data Structure Reconstruction"
+      ],
+      "tools": [],
+      "references": [
+        "Amit Klein: \"Blind XPath Injection\" - http://www.modsecurity.org/archive/amit/blind-xpath-injection.pdf",
+        "XPath 1.0 specifications - http://www.w3.org/TR/xpath"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-011",
+    "title": "Testing for IMAP/SMTP Injection",
+    "category": "Input Validation",
+    "content": "This threat affects all applications that communicate with mail servers (IMAP/SMTP), generally webmail applications. The aim of this test is to verify the capacity to inject arbitrary IMAP/SMTP commands into the mail servers, due to input data not being properly sanitized. The IMAP/SMTP Injection technique is more effective if the mail server is not directly accessible from Internet. Where full communication with the backend mail server is possible, it is recommended to conduct direct testing. An IMAP/SMTP Injection makes it possible to access a mail server which otherwise would not be directly accessible from the Internet. In some cases, these internal systems do not have the same level of infrastructure security and hardening that is applied to the front-end web servers. Therefore, mail server results may be more vulnerable to attacks by end users (see the scheme presented in Figure 1). This technique allows a wide variety of actions and attacks. The possibilities depend on the type and scope of injection and the mail server technology being tested. Some examples of attacks using the IMAP/SMTP Injection technique are: Exploitation of vulnerabilities in the IMAP/SMTP protocol, Application restrictions evasion, Anti-automation process evasion, Information leaks, Relay/SPAM.",
+    "metadata": {
+      "chunk_id": "050",
+      "key_concepts": [
+        "IMAP/SMTP Injection",
+        "Mail Server Vulnerabilities",
+        "Webmail Applications",
+        "Input Sanitization Bypass",
+        "Command Injection",
+        "Protocol Exploitation (IMAP/SMTP)",
+        "Application Restrictions Evasion",
+        "Anti-automation Process Evasion",
+        "Information Leaks",
+        "Relay/SPAM",
+        "Blind Command Injection",
+        "CRLF Injection (%0d%0a)"
+      ],
+      "tools": [],
+      "references": [
+        "Amit Klein: \"Blind XPath Injection\" - http://www.modsecurity.org/archive/amit/blind-xpath-injection.pdf",
+        "XPath 1.0 specifications - http://www.w3.org/TR/xpath",
+        "RFC 0821 \"Simple Mail Transfer Protocol\".",
+        "RFC 3501 \"Internet Message Access Protocol - Version 4rev1\".",
+        "Vicente Aguilera D\u00edaz: \"MX Injection: Capturing and Exploiting Hidden Mail Servers\" - http://www.webappsec.org/projects/articles/121106.pdf"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-051",
+    "title": "Testing for Code Injection (OT Testing for Local File Inclusi",
+    "category": "Security Testing",
+    "content": "Information extracted from split_051_144-147_Testing_for_Code_Injection_(OT_Testing_for_Local_File_Inclusi.pdf.",
+    "metadata": {
+      "chunk_id": "051",
+      "key_concepts": [],
+      "tools": [],
+      "references": [
+        "OWASP Testing Guide"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-052",
+    "title": "Testing for Buffer overflow O",
+    "category": "Security Testing",
+    "content": "Information extracted from split_052_147-152_Testing_for_Buffer_overflow_(O.pdf. This test appears to be related to Testing for Buffer overflow O.",
+    "metadata": {
+      "chunk_id": "052",
+      "key_concepts": [
+        "O"
+      ],
+      "tools": [],
+      "references": [
+        "OWASP Testing Guide"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-INPVAL-015",
+    "title": "Testing for Incubated Vulnerability",
+    "category": "Input Validation Testing",
+    "content": "Also often refered to as persistent attacks, incubated testing is a complex testing method that needs more than one data validation vulnerability to work. Incubated vulnerabilities are typically used to conduct \"watering hole\" attacks against users of legitimate web applications.\n\nIncubated vulnerabilities have the following characteristics:\n\n* The attack vector needs to be persisted in the first place, it needs to be stored in the persistence layer, and this would only occur if weak data validation was present or the data arrived into the system via another channel such as an admin console or directly via a backend batch process.\n* Secondly, once the attack vector was \"recalled\" the vector would need to be executed successfully. For example, an incubated XSS attack would require weak output validation so the script would be delivered to the client in its executable form.\n\nExploitation of some vulnerabilities, or even functional features of a web application, will allow an attacker to plant a piece of data that will later be retrieved by an unsuspecting user or other component of the system, exploiting some vulnerability there.\n\nIn a penetration test, incubated attacks can be used to assess the criticality of certain bugs, using the particular security issue found to build a client-side based attack that usually will be used to target a large number of victims at the same time (i.e. all users browsing the site).\n\nThis type of asynchronous attack covers a great spectrum of attack vectors, among them the following:\n\n* File upload components in a web application, allowing the attacker to upload corrupted media files (jpg images exploiting CVE-2004-0200, png images exploiting CVE-2004-0597, executable files, site pages with active component, etc.)\n* Cross-site scripting issues in public forums posts (see Testing for Stored Cross_site scripting (OTG-INPVAL-002) for additional details). An attacker could potentially store malicious scripts or code in a repository in the backend of the web-application (e.g., a database) so that this script/code gets executed by one of the users (end users, administrators, etc). The archetypical incubated attack is exemplified by using a cross-site scripting vulnerability in a user forum, bulletin board, or blog in order to inject some JavaScript code at the vulnerable page, and will be eventually rendered and executed at the site user's browser -using the trust level of the original (vulnerable) site at the user's browser.\n* SQL/XPATH Injection allowing the attacker to upload content to a database, which will be later retrieved as part of the active content in a web page. For example, if the attacker can post arbitrary JavaScript in a bulletin board so that it gets executed by users, then he might take control of their browsers (e.g., XSS-proxy).\n* Misconfigured servers allowing installation of Java packages or similar web site components (i.e. Tomcat, or web hosting consoles such as Plesk, CPanel, Helm, etc.)",
+    "metadata": {
+      "chunk_id": "053",
+      "key_concepts": [
+        "Persistent Attacks",
+        "Incubated Testing",
+        "Watering Hole Attacks",
+        "Data Validation Vulnerability",
+        "Persistence Layer",
+        "Weak Data Validation",
+        "Output Validation",
+        "Client-side Attack",
+        "Asynchronous Attack",
+        "File Upload Vulnerabilities",
+        "Corrupted Media Files",
+        "CVE-2004-0200",
+        "CVE-2004-0597",
+        "Cross-site Scripting (XSS)",
+        "Stored XSS",
+        "SQL Injection",
+        "XPATH Injection",
+        "Misconfigured Servers",
+        "Java Packages Installation",
+        "Web Hosting Consoles Vulnerabilities",
+        "XSS-proxy"
+      ],
+      "tools": [
+        "ITS4: \"A static code analysis tool for identifying format string vulnerabilities using source code\" - http://www.cigital.com/its4",
+        "An exploit string builder for format bugs - http://seclists.org/lists/pen-test/2001/Aug/0014.html"
+      ],
+      "references": [
+        "Format functions manual page - http://www.die.net/doc/linux/man/man3/fprintf.3.html",
+        "Tim Newsham: \"A paper on format string attacks\" - http://comsec.theclerk.com/CISSP/FormatString.pdf",
+        "Team Teso: \"Exploiting Format String Vulnerabilities\" - http://www.cs.ucsb.edu/~jzhou/security/formats-teso.html",
+        "Analysis of format string bugs - http://julianor.tripod.com/format-bug-analysis.pdf"
+      ],
+      "related_tests": [
+        "OTG-INPVAL-002"
+      ]
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "054",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-ERR-001",
+    "title": "Testing for Error Code",
+    "category": "Information Disclosure",
+    "content": "Often, during a penetration test on web applications, we come up against many error codes generated from applications or web servers. It's possible to cause these errors to be displayed by using a particular requests, either specially crafted with tools or created manually. These codes are very useful to penetration testers during their activities, because they reveal a lot of information about databases, bugs, and other technological components directly linked with web applications.",
+    "metadata": {
+      "chunk_id": "055",
+      "key_concepts": [
+        "Error codes",
+        "Error messages",
+        "Information disclosure",
+        "Web server errors",
+        "Application server errors",
+        "Database errors",
+        "HTTP 404 Not Found",
+        "HTTP 400 Bad Request",
+        "HTTP 405 Method Not Allowed",
+        "HTTP 408 Request Time-out",
+        "HTTP 501 Method Not Implemented",
+        "SQL Injection",
+        "XSS",
+        "Search engine discovery",
+        "Forced browsing",
+        "Directory listing",
+        "Web.config customErrors",
+        "Global.asax error handling",
+        "Page_Error sub handling",
+        "Apache ErrorDocument",
+        "Tomcat error handling",
+        "ServerTokens",
+        "ServerSignature"
+      ],
+      "tools": [
+        "ErrorMint - http://sourceforge.net/projects/errormint/",
+        "ZAP Proxy - https://www.owasp.org/index.php/OWASP_Zed_Attack_Proxy_Project"
+      ],
+      "references": [
+        "[RFC2616] Hypertext Transfer Protocol -- HTTP/1.1",
+        "[ErrorDocument] Apache ErrorDocument Directive",
+        "[AllowOverride] Apache AllowOverride Directive",
+        "[ServerTokens] Apache ServerTokens Directive",
+        "[Server Signature] Apache ServerSignature Directive"
+      ],
+      "related_tests": [
+        "OTG-INFO-001",
+        "OTG-INPVAL-005",
+        "OTG-INFO-002"
+      ]
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-056",
+    "title": "Testing for Weak SSLTLS Cipher",
+    "category": "Security Testing",
+    "content": "Information extracted from split_056_160-176_Testing_for_Weak_SSLTLS_Cipher.pdf. This test appears to be related to Testing for Weak SSLTLS Cipher.",
+    "metadata": {
+      "chunk_id": "056",
+      "key_concepts": [
+        "Cipher"
+      ],
+      "tools": [],
+      "references": [
+        "OWASP Testing Guide"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CRYP-001",
+    "title": "Testing for Padding Oracle Vulnerabilities",
+    "category": "Cryptography Testing",
+    "content": "A padding oracle vulnerability arises when an application leaks specific padding error conditions for encrypted data provided by the client, either directly through exceptions (e.g., BadPaddingException in Java) or indirectly via side-channels like timing behavior. This allows an attacker to decrypt encrypted data without knowing the encryption key by skillfully manipulating cipher texts and observing the application's responses. It can also enable an attacker to encrypt arbitrary plain texts and manipulate internal session state, potentially leading to higher privileges. The attack often leverages bit-flipping in block ciphers, where a flip in the ciphertext affects the corresponding plaintext and subsequent blocks.",
+    "metadata": {
+      "chunk_id": "057",
+      "key_concepts": [
+        "Padding Oracle",
+        "Bit-flipping attacks",
+        "Decryption without key",
+        "Encryption without key",
+        "Session data manipulation",
+        "Privilege escalation",
+        "Side-channel attacks",
+        "Timing attacks",
+        "Error message leakage",
+        "Initialization Vector (IV)",
+        "Block cipher",
+        "Base64 encoding",
+        "HMAC",
+        "GCM",
+        "CCM",
+        "Cryptographic Exception",
+        "BadPaddingException"
+      ],
+      "tools": [
+        "PadBuster - https://github.com/GDSSecurity/PadBuster",
+        "python-paddingoracle - https://github.com/mwielgoszewski/python-paddingoracle",
+        "Poracle - https://github.com/iagox86/Poracle",
+        "Padding Oracle Exploitation Tool (POET) - http://netifera.com/research/"
+      ],
+      "references": [
+        "http://erlend.oftedal.no/blog/poet/"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-UNKNOWN-058",
+    "title": "Testing for Sensitive informat",
+    "category": "Security Testing",
+    "content": "Information extracted from split_058_177-181_Testing_for_Sensitive_informat.pdf.",
+    "metadata": {
+      "chunk_id": "058",
+      "key_concepts": [],
+      "tools": [],
+      "references": [
+        "OWASP Testing Guide"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-001",
+    "title": "Test business logic data validation",
+    "category": "Business Logic Testing",
+    "content": "The application must ensure that only logically valid data can be entered at the front end as well as directly to the server side of an application of system. Only verifying data locally may leave applications vulnerable to server injections through proxies or at handoffs with other systems. This is different from simply performing Boundary Value Analysis (BVA) in that it is more difficult and in most cases cannot be simply verified at the entry point, but usually requires checking some other system.",
+    "metadata": {
+      "chunk_id": "059",
+      "key_concepts": [
+        "Business Logic Validation",
+        "Data Validation",
+        "Logical Data Integrity",
+        "Server-Side Validation",
+        "Client-Side Validation Bypass",
+        "Boundary Value Analysis (BVA)",
+        "Application-Specific Vulnerabilities",
+        "Workflow Manipulation",
+        "Financial Transaction Manipulation",
+        "Inventory Management Bypass",
+        "Payment Bypass",
+        "Account Balance Manipulation"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-002",
+    "title": "Ability to forge requests",
+    "category": "Business Logic Testing",
+    "content": "Forging requests is a method that attackers use to circumvent the front end GUI application to directly submit information for back end processing. The goal of the attacker is to send HTTP POST/GET requests through an intercepting proxy with data values that is not supported, guarded against or expected by the applications business logic. Some examples of forged requests include exploiting guessable or predictable parameters or expose \"hidden\" features and functionality such as enabling debugging or presenting special screens or windows that are very useful during development but may leak information or bypass the business logic.",
+    "metadata": {
+      "chunk_id": "060",
+      "key_concepts": [
+        "Request Forgery",
+        "Business Logic Bypass",
+        "Intercepting Proxy",
+        "Parameter Manipulation",
+        "Hidden Features",
+        "Predictable Parameters",
+        "Debugging Functionality",
+        "Easter Eggs",
+        "Circumventing GUI",
+        "Workflow Manipulation",
+        "Data Tampering"
+      ],
+      "tools": [],
+      "references": [
+        "http://en.wikipedia.org/wiki/Easter_egg_(media)"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "061",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-004",
+    "title": "Test for Process Timing",
+    "category": "Business Logic Testing",
+    "content": "It is possible that attackers can gather information on an application by monitoring the time it takes to complete a task or give a respond. Additionally, attackers may be able to manipulate and break designed business process flows by simply keeping active sessions open and not submitting their transactions in the \"expected\" time frame.\nProcess timing logic vulnerabilities is unique in that these manual misuse cases should be created considering execution and transaction timing that are application/system specific.\nProcessing timing may give/leak information on what is being done in the application/system background processes. If an application allows users to guess what the particulate next outcome will be by processing time variations, users will be able to adjust accordingly and change behavior based on the expectation and \"game the system\".",
+    "metadata": {
+      "chunk_id": "062",
+      "key_concepts": [
+        "Process Timing Attacks",
+        "Timing-based Information Leakage",
+        "Business Logic Manipulation",
+        "Workflow Circumvention",
+        "Session Management Exploitation",
+        "Race Conditions (implied)",
+        "Gambling System Exploitation",
+        "Login Timing Attacks",
+        "Username Enumeration",
+        "Password Enumeration",
+        "Resource Reservation Abuse",
+        "Price Manipulation"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": [
+        "OTG-SESS-002",
+        "OTG-SESS-007"
+      ]
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-006",
+    "title": "Testing for the Circumvention of Work Flows",
+    "category": "Business Logic Testing",
+    "content": "Workflow vulnerabilities involve any type of vulnerability that allows the attacker to misuse an application/system in a way that will allow them to circumvent (not follow) the designed/intended workflow.\n\"A workflow consists of a sequence of connected steps where each step follows without delay or gap and ends just before the subsequent step may begin. It is a depiction of a sequence of operations, declared as work of a person or group, an organization of staff, or one or more simple or complex mechanisms. Workflow may be seen as any abstraction of real work.\" (https://en.wikipedia.org/wiki/Workflow)\nThe application's business logic must require that the user complete specific steps in the correct/specific order and if the workflow is terminated without correctly completing, all actions and spawned actions are \"rolled back\" or canceled. Vulnerabilities related to the circumvention of workflows or bypassing the correct business logic workflow are unique in that they are very application/system specific and careful manual misuse cases must be developed using requirements and use cases.\nThe applications business process must have checks to ensure that the user's transactions/actions are proceeding in the correct/acceptable order and if a transaction triggers some sort of action, that action will be \"rolled back\" and removed if the transaction is not successfully completed.",
+    "metadata": {
+      "chunk_id": "063",
+      "key_concepts": [
+        "Workflow vulnerabilities",
+        "Circumvention of workflow",
+        "Bypassing business logic",
+        "Misuse cases",
+        "Transaction rollback",
+        "State manipulation",
+        "Sequence of operations",
+        "Abuse of application flow",
+        "Exploratory testing",
+        "Discount abuse",
+        "Loyalty points manipulation",
+        "Content moderation bypass"
+      ],
+      "tools": [],
+      "references": [
+        "InfoPath Forms Services business logic exceeded the maximum limit of operations Rule - http://mpwiki.viacode.com/default.aspx?g=posts&t=115678",
+        "Gold Trading Was Temporarily Halted On The CME This Morning - http://www.businessinsider.com/gold-halted-on-cme-for-stop-logic-event-2013-10",
+        "https://en.wikipedia.org/wiki/Workflow"
+      ],
+      "related_tests": [
+        "OTG-IDENT-004",
+        "OTG-AUTHN-003"
+      ]
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-007",
+    "title": "Test defenses against application mis-use",
+    "category": "Business Logic Testing",
+    "content": "The misuse and invalid use of of valid functionality can identify attacks attempting to enumerate the web application, identify weaknesses, and exploit vulnerabilities. Tests should be undertaken to determine whether there are application-layer defensive mechanisms in place to protect the application.\n\nThe lack of active defenses allows an attacker to hunt for vulnerabilities without any recourse. The application's owner will thus not know their application is under attack.",
+    "metadata": {
+      "chunk_id": "064",
+      "key_concepts": [
+        "Application Misuse",
+        "Invalid Functionality Use",
+        "Workflow Vulnerabilities",
+        "Business Logic Abuse",
+        "Application-Layer Defenses",
+        "Active Defenses",
+        "Vulnerability Enumeration",
+        "Vulnerability Exploitation",
+        "Fuzzing",
+        "Self-defense Mechanisms",
+        "Changed Responses",
+        "Blocked Requests",
+        "Account Lockout",
+        "Circumventing Workflow Steps",
+        "Skipping Workflow Steps",
+        "Repeating Workflow Steps"
+      ],
+      "tools": [
+        "Fuzzing tools"
+      ],
+      "references": [
+        "https://www.owasp.org/index.php/Detail_misuse_cases",
+        "http://h30501.www3.hp.com/t5/Following-the-White-Rabbit-A/Real-Life-Example-of-a-Business-Logic-Defect-Screen-Shots/ba-p/22581",
+        "http://www.ntobjectives.com/go/business-logic-attack-vectors-white-paper/",
+        "http://www.ntobjectives.com/files/Business_Logic_White_Paper.pdf",
+        "http://cwe.mitre.org/data/definitions/840.html"
+      ],
+      "related_tests": [
+        "OTG-AUTHZ-001",
+        "OTG-AUTHZ-002",
+        "OTGSESS-001",
+        "OTG-BUSLOGIC-001",
+        "OTG-BUSLOGIC-002",
+        "OTG-BUSLOGIC-003",
+        "OTG-BUSLOGIC-004",
+        "OTG-BUSLOGIC-005",
+        "OTG-BUSLOGIC-008",
+        "OTG-BUSLOGIC-009"
+      ]
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-008",
+    "title": "Test Upload of Unexpected File Types",
+    "category": "BUSLOGIC",
+    "content": "Many application's business processes allow for the upload and manipulation of data that is submitted via files. But the business process must check the files and only allow certain \"approved\" file types. Deciding what files are \"approved\" is determined by the business logic and is application/system specific. The risk in that by allowing users to upload files, attackers may submit an unexpected file type that that could be executed and adversely impact the application or system through attacks that may deface the web site, perform remote commands, browse the system files, browse the local resources, attack other servers, or exploit the local vulnerabilities, just to name a few.\nVulnerabilities related to the upload of unexpected file types is unique in that the upload should quickly reject a file if it does not have a specific extension. Additionally, this is different from uploading malicious files in that in most cases an incorrect file format may not by it self be inherently \"malicious\" but may be detrimental to the saved data. For example if an application accepts Windows Excel files, if an similar database file is uploaded it may be read but data extracted my be moved to incorrect locations.\nThe application may be expecting only certain file types to be uploaded for processing, such as .CSV, .txt files. The application may not validate the uploaded file by extension (for low assurance file validation) or content (high assurance file validation). This may result in unexpected system or database results within the application/system or give attackers additional methods to exploit the application/system.",
+    "metadata": {
+      "chunk_id": "065",
+      "key_concepts": [
+        "File Upload Vulnerabilities",
+        "Unexpected File Type Upload",
+        "File Extension Validation Bypass",
+        "File Content Validation Bypass",
+        "Business Logic Flaws",
+        "Remote Code Execution",
+        "Web Defacement",
+        "System File Access",
+        "Data Corruption",
+        "Server-Side Script Execution",
+        "Executable File Upload",
+        "Cross-Site Scripting (XSS)"
+      ],
+      "tools": [
+        "The tester can use many of the tools used for the other test cases."
+      ],
+      "references": [
+        "Resilient Software, Software Assurance, US Department Homeland Security",
+        "IR 7684 Common Misuse Scoring System (CMSS), NIST",
+        "Common Attack Pattern Enumeration and Classification (CAPEC), The Mitre Corporation",
+        "OWASP_AppSensor_Project",
+        "AppSensor Guide v2, OWASP",
+        "Watson C, Coates M, Melton J and Groves G, Creating Attack Aware Software Applications with Real-Time Defenses, CrossTalk The Journal of Defense Software Engineering, Vol. 24, No. 5, Sep/Oct 2011"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-BUSLOGIC-009",
+    "title": "Test Upload of Malicious Files",
+    "category": "Business Logic Testing",
+    "content": "Many application's business processes allow for the upload of data/information. We regularly check the validity and security of text but accepting files can introduce even more risk. To reduce the risk we may only accept certain file extensions, but attackers are able to encapsulate malicious code into inert file types. Testing for malicious files verifies that the application/system is able to correctly protect against attackers uploading malicious files.\n\nVulnerabilities related to the uploading of malicious files is unique in that these \"malicious\" files can easily be rejected through including business logic that will scan files during the upload process and reject those perceived as malicious. Additionally, this is different from uploading unexpected files in that while the file type may be accepted the file may still be malicious to the system.\n\nFinally, \"malicious\" means different things to different systems, for example Malicious files that may exploit SQL server vulnerabilities may not be considered a \"malicious\" to a main frame flat file environment.\n\nThe application may allow the upload of malicious files that include exploits or shellcode without submitting them to malicious file scanning. Malicious files could be detected and stopped at various points of the application architecture such as: IPS/IDS, application server anti-virus software or anti-virus scanning by application as files are uploaded (perhaps offloading the scanning using SCAP).",
+    "metadata": {
+      "chunk_id": "066",
+      "key_concepts": [
+        "File Upload Vulnerability",
+        "Malicious File Upload",
+        "Unrestricted File Upload",
+        "Shellcode Injection",
+        "Executable File Upload",
+        "PHP Shell Upload",
+        "Virus Propagation",
+        "File Extension Bypass",
+        "Content-Type Bypass",
+        "Anti-virus Evasion",
+        "IPS/IDS Evasion",
+        "Business Logic Bypass",
+        "Metasploit Payloads",
+        "Intercepting Proxy Attacks",
+        "Malware Detection Bypass",
+        "SQL Server Vulnerabilities"
+      ],
+      "tools": [
+        "Metasploit",
+        "Intercepting proxy (e.g., Burp Suite, OWASP ZAP)"
+      ],
+      "references": [
+        "OWASP - Unrestricted File Upload - https://www.owasp.org/index.php/Unrestricted_File_Upload",
+        "File upload security best practices: Block a malicious file upload - http://www.computerweekly.com/answer/File-upload-security-best-practices-Block-a-malicious-file-upload",
+        "Stop people uploading malicious PHP files via forms - http://stackoverflow.com/questions/602539/stop-people-uploading-malicious-php-files-via-forms",
+        "CWE-434: Unrestricted Upload of File with Dangerous Type - http://cwe.mitre.org/data/definitions/434.html",
+        "Secure Programming Tips - Handling File Uploads - https://www.datasprings.com/resources/dnn-tutorials/artmid/535/articleid/65/secure-programming-tips-handling-file-uploads?AspxAutoDetectCookieSupport=1"
+      ],
+      "related_tests": [
+        "OTG-CONFIG-003"
+      ]
+    }
+  },
+  {
+    "id": "OTG-CLIENT-001",
+    "title": "Testing for DOM-based Cross site scripting",
+    "category": "Client-Side Testing",
+    "content": "DOM-based Cross-Site Scripting is the de-facto name for XSS bugs which are the result of active browser-side content on a page, typically JavaScript, obtaining user input and then doing something unsafe with it which leads to execution of injected code. This document only discusses JavaScript bugs which lead to XSS.",
+    "metadata": {
+      "chunk_id": "067",
+      "key_concepts": [
+        "DOM-based Cross-Site Scripting",
+        "XSS",
+        "JavaScript injection",
+        "Client-side code execution",
+        "Document Object Model (DOM)",
+        "User input sanitization",
+        "Fragment identifier abuse",
+        "Browser-side content manipulation",
+        "Injected code execution"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-002",
+    "title": "Testing for JavaScript Execution",
+    "category": "Client-Side Testing",
+    "content": "A JavaScript Injection vulnerability is a subtype of Cross Site Scripting (XSS) that involves the ability to inject arbitrary JavaScript code that is executed by the application inside the victim's browser. This vulnerability can have many consequences, like disclosure of a user's session cookies that could be used to impersonate the victim, or, more generally, it can allow the attacker to modify the page content seen by the victims or the application behavior.",
+    "metadata": {
+      "chunk_id": "068",
+      "key_concepts": [
+        "JavaScript Injection",
+        "Cross Site Scripting (XSS)",
+        "DOM-based XSS",
+        "Arbitrary JavaScript code execution",
+        "Session cookie disclosure",
+        "Victim impersonation",
+        "Page content modification",
+        "Application behavior modification",
+        "Lack of user input validation",
+        "Lack of output validation",
+        "Dynamic web page population",
+        "Client-side content processing",
+        "Browser differences in character handling",
+        "Crawling JavaScript applications",
+        "Identifying JavaScript sinks",
+        "Server-side input insertion",
+        "Client-side JavaScript object input",
+        "XSS filter bypasses",
+        "Event handlers",
+        "CSS blocks with expression attributes",
+        "Off-site CSS/script objects"
+      ],
+      "tools": [],
+      "references": [
+        "OWASP Resources: DOM based XSS Prevention Cheat Sheet",
+        "Whitepapers: Document Object Model (DOM) - http://en.wikipedia.org/wiki/Document_Object_Model",
+        "Whitepapers: DOM Based Cross Site Scripting or XSS of the Third Kind - Amit Klein: http://www.webappsec.org/projects/articles/071105.shtml",
+        "Whitepapers: Browser location/document URI/URL Sources - https://code.google.com/p/domxsswiki/wiki/LocationSources",
+        "Whitepapers: i.e., what is returned when the user asks the browser for things like document.URL, document.baseURI, location, location.href, etc."
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-003",
+    "title": "Testing for HTML Injection",
+    "category": "Client-Side Testing",
+    "content": "HTML injection is a type of injection issue that occurs when a user is able to control an input point and is able to inject arbitrary HTML code into a vulnerable web page. This vulnerability can have many consequences, like disclosure of a user's session cookies that could be used to impersonate the victim, or, more generally, it can allow the attacker to modify the page content seen by the victims. This vulnerability occurs when the user input is not correctly sanitized and the output is not encoded. An injection allows the attacker to send a malicious HTML page to a victim. The targeted browser will not be able to distinguish (trust) the legit from the malicious parts and consequently will parse and execute all as legit in the victim context.",
+    "metadata": {
+      "chunk_id": "069",
+      "key_concepts": [
+        "HTML Injection",
+        "JavaScript Injection",
+        "Cross-Site Scripting (XSS)",
+        "DOM-based XSS",
+        "Client-side vulnerabilities",
+        "Input sanitization bypass",
+        "Output encoding bypass",
+        "innerHTML property",
+        "document.write() function",
+        "eval() function",
+        "location.hash",
+        "location.search",
+        "decodeURIComponent",
+        "Session cookie disclosure",
+        "User impersonation",
+        "Page content modification"
+      ],
+      "tools": [],
+      "references": [
+        "DOM based XSS Prevention Cheat Sheet",
+        "DOMXSS.com - http://www.domxss.com",
+        "Browser location/document URI/URL Sources - https://code.google.com/p/domxsswiki/wiki/LocationSources"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-004",
+    "title": "Testing for Client Side URL Redirect",
+    "category": "Client Side Vulnerabilities",
+    "content": "This section describes how to check for Client Side URL Redirection, also known as Open Redirection. It is an input validation flaw that exists when an application accepts an user controlled input which specifies a link that leads to an external URL that could be malicious. This kind of vulnerability could be used to accomplish a phishing attack or redirect a victim to an infection page.",
+    "metadata": {
+      "chunk_id": "070",
+      "key_concepts": [
+        "Client Side URL Redirection",
+        "Open Redirection",
+        "Input Validation Flaw",
+        "User Controlled Input",
+        "External URL",
+        "Untrusted Input",
+        "URL Sanitization",
+        "JavaScript window.location object",
+        "Phishing Attack",
+        "Credential Theft",
+        "Redirection to Infection Page",
+        "Access Control Bypass"
+      ],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-005",
+    "title": "Testing for CSS Injection",
+    "category": "Client-side Testing",
+    "content": "A CSS Injection vulnerability involves the ability to inject arbitrary CSS code in the context of a trusted web site, and this will be rendered inside the victim's browser. The impact of such a vulnerability may vary on the basis of the supplied CSS payload: it could lead to Cross-Site Scripting in particular circumstances, to data exfiltration in the sense of extracting sensitive data or to UI modifications.",
+    "metadata": {
+      "chunk_id": "071",
+      "key_concepts": [
+        "CSS Injection",
+        "Arbitrary CSS code injection",
+        "Cross-Site Scripting (XSS)",
+        "Data Exfiltration",
+        "UI Modifications",
+        "DOMXSS",
+        "CSS Selectors",
+        "Anti-CSRF token extraction",
+        "Brute Force (attribute values)",
+        "Style Sinks",
+        "location.hash (source)",
+        "cssText function (sink)",
+        "Client-side testing"
+      ],
+      "tools": [
+        "DOMinator - https://dominator.mindedsecurity.com/"
+      ],
+      "references": [
+        "OWASP DOM based XSS Prevention Cheat Sheet",
+        "DOMXSS.com - http://www.domxss.com",
+        "Browser location/document URI/URL Sources - https://code.google.com/p/domxsswiki/wiki/LocationSources",
+        "Krzysztof Kotowicz: \"Local or Externa? Weird URL formats on the loose\" - http://kotowicz.net/absolute/",
+        "DOM XSS Wiki, section \"Style Sinks\""
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-006",
+    "title": "Testing for Client Side Resource Manipulation",
+    "category": "Web Application Penetration Testing",
+    "content": "A ClientSide Resource Manipulation vulnerability is an input validation flaw that occurs when an application accepts an user controlled input which specifies the path of a resource (for example the source of an iframe, js, applet or the handler of an XMLHttpRequest). Specifically, such a vulnerability consists in the ability to control the URLs which link to some resources present in a web page. The impact may vary on the basis of the type of the element whose URL is controlled by the attacker, and it is usually adopted to conduct Cross-Site Scripting attacks.",
+    "metadata": {
+      "chunk_id": "072",
+      "key_concepts": [
+        "Client-Side Resource Manipulation",
+        "Input Validation Flaw",
+        "User Controlled Input",
+        "URL Control",
+        "Cross-Site Scripting (XSS)",
+        "DOM-based XSS",
+        "External JavaScript Injection",
+        "CORS (Cross-Origin Resource Sharing) Abuse",
+        "Malicious Content Loading",
+        "location.hash exploitation"
+      ],
+      "tools": [],
+      "references": [
+        "DOM based XSS Prevention Cheat Sheet",
+        "DOMXSS Wiki - https://code.google.com/p/domxsswiki/wiki",
+        "CssText",
+        "DOM Xss Identification and Exploitation, Stefano Di Paola http://dominator.googlecode.com/files/DOMXss_Identification_and_exploitation.pdf",
+        "Got Your Nose! How To Steal Your Precious Data Without Using Scripts, Mario Heiderich - http://www.youtube.com/watch?v=FIQvAaZj_HA",
+        "Bypassing Content-Security-Policy, Alex Kouzemtchenko http://ruxcon.org.au/assets/slides/CSP-kuza55.pptx"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "073",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "074",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "075",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "",
+    "title": "",
+    "category": "",
+    "content": "",
+    "metadata": {
+      "chunk_id": "076",
+      "key_concepts": [],
+      "tools": [],
+      "references": [],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-011",
+    "title": "Test Web Messaging",
+    "category": "Client-Side Testing",
+    "content": "Web Messaging (also known as Cross Document Messaging) allows applications running on different domains to communicate in a secure manner. Before the introduction of web messaging the communication of different origins (between iframes, tabs and windows) was restricted by the same origin policy and enforced by the browser, however developers used multiple hacks in order to accomplish these tasks, most of them were mainly insecure.\nThis restriction within the browser is in place to restrict a malicious website to read confidential data from other iframes, tabs, etc, however there are some legitimate cases where two trusted websites need to exchange data between each other. To meet this need Cross Document Messaging was introduced within he WHATWG HTML5 draft specification and implemented in all major browsers. It enables secure communication between multiple origins across iframes, tabs and windows.",
+    "metadata": {
+      "chunk_id": "077",
+      "key_concepts": [
+        "Web Messaging",
+        "Cross Document Messaging",
+        "postMessage() method",
+        "Same Origin Policy",
+        "Cross-Origin Communication",
+        "Origin Security Concept",
+        "Input Validation",
+        "DOM-based XSS",
+        "Data Leakage",
+        "Untrusted Domains",
+        "Whitelisting",
+        "Event Handlers",
+        "eval()",
+        "innerHTML"
+      ],
+      "tools": [
+        "OWASP ZAP"
+      ],
+      "references": [
+        "Christian Schneider - Cross-Site WebSocket Hijacking (CSWSH): http://www.christian-schneider.net/CrossSiteWebSocketHijacking.html",
+        "Jussi-Pekka Erkkil\u00e4 - WebSocket Security Analysis: http://juerkkiliki.fi/files/writings/websocket2012.pdf",
+        "Robert Koch- On WebSockets in Penetration Testing: http://www.ub.tuwien.ac.at/dipl/2013/AC07815487.pdf",
+        "DigiNinja - OWASP ZAP and Web Sockets: http://www.digininja.org/blog/zap_web_sockets.php"
+      ],
+      "related_tests": []
+    }
+  },
+  {
+    "id": "OTG-CLIENT-012",
+    "title": "Test Local Storage",
+    "category": "Client-side Testing",
+    "content": "Local Storage also known as Web Storage or Offline Storage is a mechanism to store data as key/value pairs tied to a domain and enforced by the same origin policy (SOP). There are two objects, localStorage that is persistent and is intended to survive browser/system reboots and sessionStorage that is temporary and will only exists until the window or tab is closed. On average browsers allow to store in this storage around 5MB per domain, that compared to the 4KB of cookies is a big difference, but the key difference from the security perspective is that the data stored in these two objects is kept in the client and never sent to the server, this also improves network performance as data do not need to travel over the wire back and forth.",
+    "metadata": {
+      "chunk_id": "078",
+      "key_concepts": [
+        "Local Storage",
+        "Web Storage",
+        "Offline Storage",
+        "Key/Value Pairs",
+        "Same Origin Policy (SOP)",
+        "localStorage",
+        "sessionStorage",
+        "Cross-Site Scripting (XSS)",
+        "Malicious Data Injection",
+        "Untrusted Data Handling",
+        "Sensitive Data Storage",
+        "Session Identifiers",
+        "httpOnly flag",
+        "Injection Attacks",
+        "Improper User Input Validation",
+        "Information Leakage"
+      ],
+      "tools": [
+        "OWASP Zed Attack Proxy (ZAP) - https://www.owasp.org/index.php/OWASP_Zed_Attack_Proxy_Project",
+        "Firebug - http://getfirebug.com/",
+        "Google Chrome Developer Tools - https://developers.google.com/chrome-developer-tools/"
+      ],
+      "references": [
+        "OWASP HTML5 Security Cheat Sheet: https://www.owasp.org/index.php/HTML5_Security_Cheat_Sheet",
+        "Web Messaging Specification: http://www.whatwg.org/specs/web-apps/current-work/multipage/web-messaging.html",
+        "Web Storage Specification: http://www.w3.org/TR/webstorage/"
+      ],
+      "related_tests": []
+    }
+  }
+]
