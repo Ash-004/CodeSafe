@@ -159,3 +159,15 @@ plan.md
 
 parser_enhancement_plan.md
 ast,callgraph,mctsr.txt
+# Frontend Next.js files
+frontend/.next/
+frontend/node_modules/
+frontend/app/
+frontend/components/
+frontend/hooks/
+frontend/public/
+frontend/styles/
+frontend/*.json
+frontend/*.ts
+frontend/*.mjs
+frontend/*.d.ts
