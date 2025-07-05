@@ -26,7 +26,7 @@ networkx>=3.0 # Ensure version 3+ for potential GML compatibility
 pyvis
 
 # Add any other dependencies below 
-tree-sitter-languages==1.10.2
+tree-sitter-languages
 PyYAML==6.0.1
 psutil==5.9.8
 beautifulsoup4==4.12.3 # Added by Enricher for potential HTML parsing
@@ -36,4 +36,4 @@ google-generativeai>=0.4.0 # Added for Gemini API access
 tree-sitter==0.21.0
 # tree-sitter-python # Provided by tree-sitter-languages
 # tree-sitter-javascript # Provided by tree-sitter-languages
-# tree-sitter-languages==1.10.2 # Already installed earlier, assuming it's sufficient 
+# tree-sitter-languages # Already installed earlier, assuming it's sufficient 
