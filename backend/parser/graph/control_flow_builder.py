@@ -2,6 +2,8 @@ import logging
 from typing import Dict, Any, List, Optional, Set, Tuple
 import networkx as nx
 from backend.parser.ast.normalized_ast import NormalizedASTNode
+import os
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -382,10 +384,27 @@ class ControlFlowBuilder:
                 'eval': 'code_injection',
                 'exec': 'code_injection',
                 'subprocess.call': 'command_injection',
+                'subprocess.Popen': 'command_injection',
+                'subprocess.check_output': 'command_injection',
                 'os.system': 'command_injection',
                 'render': 'xss',
+                'render_to_string': 'xss',
+                'render_to_response': 'xss',
+                'HttpResponse': 'xss',
                 'open': 'path_traversal',
-                'pickle.loads': 'deserialization'
+                'file': 'path_traversal',
+                'read': 'path_traversal',
+                'pickle.loads': 'deserialization',
+                'yaml.load': 'deserialization',
+                'json.loads': 'deserialization',
+                'redirect': 'open_redirect',
+                'send_mail': 'email_injection',
+                'urlopen': 'ssrf',
+                'objects.filter': 'sql_injection',
+                'objects.get': 'sql_injection',
+                'objects.exclude': 'sql_injection',
+                'objects.raw': 'sql_injection',
+                'cursor.execute': 'sql_injection'
             }
             
             for sink_name, vuln_type in dangerous_sinks.items():
@@ -399,20 +418,32 @@ class ControlFlowBuilder:
             # Check if this is a known source of tainted data
             tainted_sources = {
                 'request.GET.get': 'http_get_parameter',
+                'request.GET': 'http_get_parameter',
                 'request.POST.get': 'http_post_parameter',
+                'request.POST': 'http_post_parameter',
                 'request.COOKIES.get': 'http_cookie',
+                'request.COOKIES': 'http_cookie',
                 'request.FILES.get': 'http_file_upload',
+                'request.FILES': 'http_file_upload',
                 'request.META.get': 'http_header',
+                'request.META': 'http_header',
                 'request.body': 'http_body',
                 'request.data': 'api_data',  # DRF
                 'request.query_params': 'api_query_params',  # DRF
                 'request.parser_context': 'api_context',  # DRF
                 'request.user.username': 'user_input',
+                'request.user': 'user_input',
                 'request.session.get': 'session_data',
+                'request.session': 'session_data',
                 'request.headers.get': 'http_header',
+                'request.headers': 'http_header',
                 'input': 'user_input',
                 'sys.argv': 'command_line_arg',
-                'os.environ.get': 'environment_variable'
+                'os.environ.get': 'environment_variable',
+                'os.environ': 'environment_variable',
+                'django.http.request': 'http_parameter',
+                'flask.request': 'http_parameter',
+                'request': 'django_view_parameter'
             }
             
             for source_name, source_type in tainted_sources.items():
@@ -489,74 +520,28 @@ class ControlFlowBuilder:
     
     def find_tainted_paths(self) -> List[Dict[str, Any]]:
         """
-        Find paths from tainted sources to dangerous sinks in the CFG.
-        Enhanced to better identify Django-specific tainted data flows.
+        Find paths from sources to sinks where taint is propagated.
+        Enhanced to provide more detailed path information and better tracking of complete paths.
         
         Returns:
-            A list of dictionaries, each representing a tainted path
+            List of dictionaries containing tainted paths
         """
         tainted_paths = []
         
-        # Find all nodes that are sources (inputs)
+        # First, identify sources and sinks in the CFG
         sources = []
-        for node_id, data in self.cfg.nodes(data=True):
-            # Check for explicit taint markers
-            if data.get('tainted') or data.get('is_source'):
-                sources.append(node_id)
-            
-            # Check for Django-specific sources
-            elif data.get('type') == 'call':
-                func_name = data.get('function', '')
-                # Django request parameters are common sources of tainted data
-                if any(pattern in func_name for pattern in [
-                    'request.GET', 'request.POST', 'request.COOKIES', 
-                    'request.FILES', 'request.META', 'request.body',
-                    'request.data', 'request.query_params'
-                ]):
-                    sources.append(node_id)
-                    # Mark the node as a source for future reference
-                    self.cfg.nodes[node_id]['is_source'] = True
-                    self.cfg.nodes[node_id]['source_type'] = 'http_parameter'
-                    self.cfg.nodes[node_id]['tainted'] = True
-        
-        # Find all nodes that are sinks (dangerous operations)
         sinks = []
-        for node_id, data in self.cfg.nodes(data=True):
-            # Check for explicit sink markers
-            if data.get('is_sink') or data.get('sink_type'):
+        
+        for node_id, node_data in self.cfg.nodes(data=True):
+            if node_data.get('is_source', False) or node_data.get('tainted', False):
+                    sources.append(node_id)
+            if node_data.get('is_sink', False):
                 sinks.append(node_id)
             
-            # Check for Django-specific sinks
-            elif data.get('type') == 'call':
-                func_name = data.get('function', '')
-                
-                # Django template rendering can be an XSS sink
-                if 'render' in func_name:
-                    sinks.append(node_id)
-                    self.cfg.nodes[node_id]['is_sink'] = True
-                    self.cfg.nodes[node_id]['sink_type'] = 'render'
-                    self.cfg.nodes[node_id]['vulnerability_type'] = 'xss'
-                
-                # Raw SQL queries are SQL injection sinks
-                elif 'raw' in func_name and ('objects' in func_name or 'query' in func_name):
-                    sinks.append(node_id)
-                    self.cfg.nodes[node_id]['is_sink'] = True
-                    self.cfg.nodes[node_id]['sink_type'] = 'raw'
-                    self.cfg.nodes[node_id]['vulnerability_type'] = 'sql_injection'
-                
-                # File operations can be path traversal sinks
-                elif any(op in func_name for op in ['open', 'read_file', 'file_get_contents']):
-                    sinks.append(node_id)
-                    self.cfg.nodes[node_id]['is_sink'] = True
-                    self.cfg.nodes[node_id]['sink_type'] = 'file_operation'
-                    self.cfg.nodes[node_id]['vulnerability_type'] = 'path_traversal'
-                
-                # Command execution can be command injection sinks
-                elif any(op in func_name for op in ['exec', 'system', 'popen', 'subprocess', 'shell_exec']):
-                    sinks.append(node_id)
-                    self.cfg.nodes[node_id]['is_sink'] = True
-                    self.cfg.nodes[node_id]['sink_type'] = 'command_execution'
-                    self.cfg.nodes[node_id]['vulnerability_type'] = 'command_injection'
+        logger.info(f"Found {len(sources)} sources and {len(sinks)} sinks")
+        
+        # Track tainted variables throughout the CFG
+        tainted_vars = self._track_tainted_variables(sources)
         
         # For each source-sink pair, find paths between them
         for source in sources:
@@ -569,614 +554,639 @@ class ControlFlowBuilder:
                 vuln_type = sink_data.get('vulnerability_type', 'unknown')
                 
                 # Skip incompatible source-sink pairs
-                # For example, SQL injection only matters if the source can reach a SQL operation
                 if not self._is_compatible_source_sink_pair(source_type, sink_type, vuln_type):
                     continue
                 
-                paths = self.find_paths_between_nodes(source, sink)
-                for path in paths:
+                # First try to find direct paths in the CFG
+                direct_paths = self.find_paths_between_nodes(source, sink)
+                
+                # If no direct paths, try to find indirect paths through tainted variables
+                if not direct_paths and source in tainted_vars:
+                    # Get variables tainted by this source
+                    for var_node in tainted_vars[source]:
+                        # Try to find paths from the tainted variable to the sink
+                        var_to_sink_paths = self.find_paths_between_nodes(var_node, sink)
+                        if var_to_sink_paths:
+                            # For each path from var to sink, prepend the source to var path
+                            for var_path in var_to_sink_paths:
+                                # Create a complete path: source -> var -> sink
+                                complete_path = [source] + var_path[1:]  # Avoid duplicate var node
+                                direct_paths.append(complete_path)
+                
+                # Process all found paths
+                for path in direct_paths:
                     # Check if the path actually propagates taint
                     is_taint_propagated = True
+                    tainted_vars_in_path = set()
+                    
                     for i in range(len(path) - 1):
                         if not self._is_taint_propagated(path[i], path[i+1]):
                             is_taint_propagated = False
                             break
+                            
+                        # Track tainted variables along the path
+                        edge_data = self.cfg.get_edge_data(path[i], path[i+1])
+                        if edge_data and 'variable_name' in edge_data:
+                            tainted_vars_in_path.add(edge_data['variable_name'])
                     
                     if is_taint_propagated:
-                        # Compute a confidence score based on path characteristics
-                        confidence = self._compute_path_confidence(path)
+                        # Check for sanitization along the path
+                        sanitization = self._check_sanitization(path)
                         
-                        # Create the tainted path record
+                        # Compute a confidence score based on path characteristics
+                        confidence = self._compute_path_confidence(path, sanitization)
+                        
+                        # Get code snippets for each node in the path
+                        path_snippets = []
+                        for node_id in path:
+                            snippet = self._get_code_snippet(node_id)
+                            path_snippets.append({
+                                'node_id': node_id,
+                                'snippet': snippet,
+                                'node_type': self.cfg.nodes[node_id].get('type', 'unknown'),
+                                'function_name': self.cfg.nodes[node_id].get('function', ''),
+                                'is_source': self.cfg.nodes[node_id].get('is_source', False),
+                                'is_sink': self.cfg.nodes[node_id].get('is_sink', False),
+                                'code': snippet.get('code', ''),
+                                'context_before': snippet.get('context_before', ''),
+                                'context_after': snippet.get('context_after', '')
+                            })
+                        
+                        # Create the tainted path record with enhanced information
                         tainted_paths.append({
                             'source': source,
                             'source_type': source_type,
+                            'source_function': source_data.get('function', ''),
+                            'source_snippet': self._get_code_snippet(source),
                             'sink': sink,
                             'sink_type': sink_type,
-                            'vulnerability_type': vuln_type,
+                            'sink_function': sink_data.get('function', ''),
+                            'sink_snippet': self._get_code_snippet(sink),
                             'path': path,
+                            'path_snippets': path_snippets,
                             'length': len(path),
+                            'tainted_variables': list(tainted_vars_in_path),
+                            'vulnerability_type': vuln_type,
                             'confidence': confidence,
-                            'sanitization': self._check_sanitization(path)
+                            'is_sanitized': sanitization.get('sanitized', False),
+                            'sanitizer': sanitization.get('sanitizer'),
+                            'description': self._generate_vulnerability_description(source, sink),
+                            'recommendations': self._generate_fix_recommendations(vuln_type),
+                            'is_feasible': self._check_path_feasibility(path)
                         })
+        
+        # If no paths found through standard analysis, try to find implicit data flows
+        if not tainted_paths:
+            logger.info("No tainted paths found through standard analysis. Attempting to find implicit data flows...")
+            implicit_paths = self._find_implicit_data_flows(sources, sinks, tainted_vars)
+            tainted_paths.extend(implicit_paths)
         
         return tainted_paths
     
-    def _is_compatible_source_sink_pair(self, source_type: str, sink_type: str, vuln_type: str) -> bool:
+    def _track_tainted_variables(self, sources: List[int]) -> Dict[int, List[int]]:
         """
-        Check if a source-sink pair is compatible for the given vulnerability type.
+        Track variables that become tainted from sources through data flow.
         
         Args:
-            source_type: The type of the source
-            sink_type: The type of the sink
-            vuln_type: The vulnerability type
+            sources: List of source node IDs
             
         Returns:
-            True if the source-sink pair is compatible, False otherwise
+            Dictionary mapping source nodes to lists of tainted variable nodes
         """
-        # SQL injection: HTTP parameters to raw SQL queries
-        if vuln_type == 'sql_injection':
-            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['raw', 'execute']:
-                return True
+        tainted_vars = {source: [] for source in sources}
         
-        # XSS: HTTP parameters to template rendering
-        elif vuln_type == 'xss':
-            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['render', 'template_rendering']:
-                return True
+        # For each source, track variables that get tainted
+        for source in sources:
+            # Get outgoing edges from the source
+            for _, to_node in self.cfg.out_edges(source):
+                to_data = self.cfg.nodes[to_node]
+                
+                # If this is an assignment, the target variable becomes tainted
+                if to_data.get('type') == 'assignment':
+                    tainted_vars[source].append(to_node)
+                    
+                    # Recursively track taint propagation through this variable
+                    self._track_taint_propagation(source, to_node, tainted_vars)
         
-        # Path traversal: HTTP parameters to file operations
-        elif vuln_type == 'path_traversal':
-            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['file_operation', 'open']:
-                return True
-        
-        # Command injection: HTTP parameters to command execution
-        elif vuln_type == 'command_injection':
-            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['command_execution', 'system', 'exec']:
-                return True
-        
-        # If no specific rules match, allow the pair by default
-        # This ensures we don't miss potential vulnerabilities
-        return True
+        return tainted_vars
     
-    def _is_taint_propagated(self, from_node: int, to_node: int) -> bool:
+    def _track_taint_propagation(self, source: int, var_node: int, tainted_vars: Dict[int, List[int]], visited: Set[int] = None):
         """
-        Check if taint is propagated from one node to another.
-        Enhanced with better data flow tracking between nodes.
+        Recursively track taint propagation from a tainted variable.
         
         Args:
-            from_node: The source node ID
-            to_node: The target node ID
-            
-        Returns:
-            True if taint is propagated, False otherwise
+            source: The original source node
+            var_node: The current tainted variable node
+            tainted_vars: Dictionary tracking tainted variables
+            visited: Set of already visited nodes to prevent cycles
         """
-        from_data = self.cfg.nodes[from_node]
-        to_data = self.cfg.nodes[to_node]
+        if visited is None:
+            visited = set()
         
-        # If there's a direct control flow edge, check for data dependencies
-        if self.cfg.has_edge(from_node, to_node):
-            edge_type = self.cfg.edges[from_node, to_node].get('type')
-            
-            # Data flow edges directly propagate taint
-            if edge_type == 'data_flow':
-            return True
+        if var_node in visited:
+            return
         
-            # For control flow edges, we need to check data dependencies
-            if edge_type == 'control_flow':
-                # If the target node has a data dependency on the source node,
-                # taint is propagated through variable use
-                if 'data_deps' in to_data and from_node in to_data['data_deps']:
-                    return True
+        visited.add(var_node)
+        
+        # Get outgoing edges from this variable
+        for _, to_node in self.cfg.out_edges(var_node):
+            # If taint propagates to this node
+            if self._is_taint_propagated(var_node, to_node):
+                # Add it to the list of tainted variables for this source
+                if to_node not in tainted_vars[source]:
+                    tainted_vars[source].append(to_node)
                     
-                # Check for assignment propagation
-                if from_data.get('type') == 'assignment' and to_data.get('type') in ['assignment', 'call', 'condition']:
-                    target_var = from_data.get('target', '')
-                    
-                    # Check if the target variable is used in the next node
-                    if to_data.get('type') == 'assignment':
-                        value = to_data.get('value', '')
-                        if target_var and target_var in value:
-                            return True
-                    elif to_data.get('type') == 'call':
-                        # Check if the variable is used in any argument
-                        args = to_data.get('arguments', [])
-                        if target_var and any(target_var in arg for arg in args):
-                            return True
-                    elif to_data.get('type') == 'condition':
-                        condition_text = to_data.get('text', '')
-                        if target_var and target_var in condition_text:
-                            return True
-                
-                # Check for call result propagation
-                if from_data.get('type') == 'call' and to_data.get('type') == 'assignment':
-                    # If a call result is assigned to a variable, and the call is tainted,
-                    # the variable becomes tainted
-                    if from_data.get('is_source') or from_data.get('has_tainted_args'):
-                        return True
-        
-        # Check for data dependencies even without direct edge
-        # This handles cases where data flows through intermediate variables
-        if 'data_deps' in to_data and from_node in to_data['data_deps']:
-            return True
-            
-        # For Django-specific patterns
-        if from_data.get('is_source') and to_data.get('is_sink'):
-            # Check for common Django patterns where request data flows to a sink
-            from_source_type = from_data.get('source_type', '')
-            to_sink_type = to_data.get('sink_type', '')
-            
-            # Specific checks for Django patterns
-            if from_source_type in ['http_get_parameter', 'http_post_parameter'] and to_sink_type in ['raw', 'execute']:
-                # Direct flow from request params to SQL operations is suspicious
-                return True
-                
-            if from_source_type in ['http_get_parameter', 'http_post_parameter'] and to_sink_type == 'open':
-                # Direct flow from request params to file operations is suspicious
-            return True
-        
-        return False
-
-    def analyze_path_feasibility(self, path: List[int]) -> Dict[str, Any]:
+                    # Continue tracking taint propagation
+                    self._track_taint_propagation(source, to_node, tainted_vars, visited)
+    
+    def _find_implicit_data_flows(self, sources: List[int], sinks: List[int], tainted_vars: Dict[int, List[int]]) -> List[Dict[str, Any]]:
         """
-        Analyze the feasibility of a path in the control flow graph.
-        Enhanced with better handling of Django-specific patterns and improved constraint analysis.
+        Find implicit data flows between sources and sinks that aren't captured by control flow.
+        This handles framework-specific patterns like Django's request handling.
         
         Args:
-            path: A list of node IDs representing a path in the CFG
+            sources: List of source node IDs
+            sinks: List of sink node IDs
+            tainted_vars: Dictionary mapping sources to tainted variables
             
         Returns:
-            A dictionary with feasibility information
+            List of dictionaries representing implicit tainted paths
         """
-        if not path or len(path) < 2:
-            return {"feasible": False, "reason": "Path is too short"}
+        implicit_paths = []
         
-        # Check if all edges in the path exist in the CFG
-        for i in range(len(path) - 1):
-            if not self.cfg.has_edge(path[i], path[i+1]):
-                return {
-                    "feasible": False, 
-                    "reason": f"No edge between nodes {path[i]} and {path[i+1]}"
-                }
-        
-        # Get source and sink information
-        source_node = path[0]
-        sink_node = path[-1]
-        source_data = self.cfg.nodes[source_node]
-        sink_data = self.cfg.nodes[sink_node]
-        
-        # Check for Django-specific patterns
-        django_specific_result = self._check_django_specific_feasibility(source_data, sink_data, path)
-        if django_specific_result and not django_specific_result.get('feasible', True):
-            return django_specific_result
-        
-        # Track variables and their constraints along the path
-        variables = {}  # variable name -> {value, constraints}
-        conditions = {}  # condition text -> branch taken
-        
-        # Track sanitization status
-        sanitization = self._check_sanitization(path)
-        if sanitization.get('sanitized', False):
-            # If proper sanitization is applied, the path is not vulnerable
-            return {
-                "feasible": False,
-                "reason": f"Path contains proper sanitization: {', '.join(s['function'] for s in sanitization['sanitizers'])}"
-                }
-        
-        # Check for contradictory conditions
-        for i in range(len(path)):
-            node_id = path[i]
-            node_data = self.cfg.nodes[node_id]
-            
-            # If this is a condition node, analyze it
-            if node_data.get('type') == 'condition':
-                condition_text = node_data.get('text', '')
+        # First, identify Django view functions
+        django_views = set()
+        for node_id, node_data in self.cfg.nodes(data=True):
+            # Check if this is a function that takes a 'request' parameter
+            if node_data.get('type') == 'function_def':
+                function_name = node_data.get('function_name', '')
+                parameters = node_data.get('parameters', [])
                 
-                # Look at the next node to determine if this is a true or false branch
-                if i < len(path) - 1:
-                    next_node = path[i+1]
-                    edge_data = self.cfg.edges[node_id, next_node]
+                if parameters and 'request' in parameters:
+                    django_views.add(node_id)
                     
-                    # Extract variable constraints from the condition
-                    branch = edge_data.get('branch', '')
-                    if branch and condition_text:
-                        # Check for contradictions with previous conditions
-                        if condition_text in conditions and conditions[condition_text] != branch:
-                            return {
-                                "feasible": False,
-                                "reason": f"Contradictory conditions for '{condition_text}'"
+                    # Mark the request parameter as a source
+                    self.cfg.nodes[node_id]['is_source'] = True
+                    self.cfg.nodes[node_id]['source_type'] = 'django_view_parameter'
+                    self.cfg.nodes[node_id]['tainted'] = True
+                    
+                    # Add this to our sources list
+                    if node_id not in sources:
+                        sources.append(node_id)
+        
+        # For each source-sink pair, check for implicit flows
+        for source in sources:
+            source_data = self.cfg.nodes[source]
+            source_type = source_data.get('source_type', 'unknown')
+            
+            for sink in sinks:
+                sink_data = self.cfg.nodes[sink]
+                sink_type = sink_data.get('sink_type', 'unknown')
+                vuln_type = sink_data.get('vulnerability_type', 'unknown')
+                
+                # Skip incompatible source-sink pairs
+                if not self._is_compatible_source_sink_pair(source_type, sink_type, vuln_type):
+                    continue
+                
+                # Check for Django-specific patterns
+                if self._check_django_specific_flow(source_data, sink_data):
+                    # Get code snippets for source and sink
+                    source_snippet = self._get_code_snippet(source)
+                    sink_snippet = self._get_code_snippet(sink)
+                    
+                    # Create path snippets for better reporting
+                    path_snippets = [
+                        {
+                            'node_id': source,
+                            'snippet': source_snippet,
+                            'node_type': source_data.get('type', 'unknown'),
+                            'function_name': source_data.get('function', ''),
+                            'is_source': True,
+                            'is_sink': False,
+                            'code': source_snippet.get('code', ''),
+                            'context_before': source_snippet.get('context_before', ''),
+                            'context_after': source_snippet.get('context_after', '')
+                        },
+                        {
+                            'node_id': sink,
+                            'snippet': sink_snippet,
+                            'node_type': sink_data.get('type', 'unknown'),
+                            'function_name': sink_data.get('function', ''),
+                            'is_source': False,
+                            'is_sink': True,
+                            'code': sink_snippet.get('code', ''),
+                            'context_before': sink_snippet.get('context_before', ''),
+                            'context_after': sink_snippet.get('context_after', '')
+                        }
+                    ]
+                    
+                    # Generate vulnerability description and fix recommendations
+                    description = self._generate_vulnerability_description(source, sink)
+                    recommendations = self._generate_fix_recommendations(vuln_type)
+                    
+                    # Create an implicit path with enhanced information
+                    path = [source, sink]
+                    
+                    implicit_paths.append({
+                        'source': source,
+                        'source_type': source_type,
+                        'source_function': source_data.get('function', ''),
+                        'source_snippet': source_snippet,
+                        'sink': sink,
+                        'sink_type': sink_type,
+                        'sink_function': sink_data.get('function', ''),
+                        'sink_snippet': sink_snippet,
+                        'path': path,
+                        'path_snippets': path_snippets,
+                        'length': len(path),
+                        'vulnerability_type': vuln_type,
+                        'confidence': 'medium',  # Lower confidence for implicit paths
+                        'is_sanitized': False,
+                        'sanitizer': None,
+                        'implicit': True,  # Mark as an implicit flow
+                        'description': description,
+                        'recommendations': recommendations,
+                        'cwe': self._map_vulnerability_to_cwe(vuln_type),
+                        'severity': self._calculate_severity(vuln_type, 'medium')
+                    })
+                    
+                # Check for special case: Django view function containing a sink
+                elif source in django_views:
+                    # Check if the sink is within the scope of this view function
+                    sink_function = sink_data.get('function_scope', '')
+                    source_function = source_data.get('function_name', '')
+                    
+                    if sink_function and source_function and sink_function.startswith(source_function):
+                        # This sink is within the view function, so there's an implicit flow
+                        # from the request parameter to this sink
+                        
+                        # Get code snippets for source and sink
+                        source_snippet = self._get_code_snippet(source)
+                        sink_snippet = self._get_code_snippet(sink)
+                        
+                        # Create path snippets
+                        path_snippets = [
+                            {
+                                'node_id': source,
+                                'snippet': source_snippet,
+                                'node_type': source_data.get('type', 'unknown'),
+                                'function_name': source_data.get('function', ''),
+                                'is_source': True,
+                                'is_sink': False,
+                                'code': source_snippet.get('code', ''),
+                                'context_before': source_snippet.get('context_before', ''),
+                                'context_after': source_snippet.get('context_after', '')
+                            },
+                            {
+                                'node_id': sink,
+                                'snippet': sink_snippet,
+                                'node_type': sink_data.get('type', 'unknown'),
+                                'function_name': sink_data.get('function', ''),
+                                'is_source': False,
+                                'is_sink': True,
+                                'code': sink_snippet.get('code', ''),
+                                'context_before': sink_snippet.get('context_before', ''),
+                                'context_after': sink_snippet.get('context_after', '')
                             }
+                        ]
                         
-                        conditions[condition_text] = branch
+                        # Generate vulnerability description and fix recommendations
+                        description = self._generate_vulnerability_description(source, sink)
+                        recommendations = self._generate_fix_recommendations(vuln_type)
                         
-                        # Extract variable constraints
-                        var_constraints = self._extract_variable_constraints(condition_text, branch)
-                        for var_name, constraint in var_constraints.items():
-                            if var_name in variables:
-                                # Check if the new constraint contradicts existing constraints
-                                if not self._are_constraints_compatible(variables[var_name].get('constraints', []), constraint):
-                                    return {
-                                        "feasible": False,
-                                        "reason": f"Contradictory constraints for variable '{var_name}'"
-                                    }
-                                variables[var_name]['constraints'].append(constraint)
-                            else:
-                                variables[var_name] = {'constraints': [constraint]}
-            
-            # If this is an assignment, track the variable value
-            elif node_data.get('type') == 'assignment':
-                target = node_data.get('target', '')
-                value = node_data.get('value', '')
-                
-                if target:
-                    if target in variables:
-                        # Update the variable value
-                        variables[target]['value'] = value
-                    else:
-                        variables[target] = {'value': value, 'constraints': []}
+                        # Create an implicit path
+                        path = [source, sink]
+                        
+                        implicit_paths.append({
+                            'source': source,
+                            'source_type': 'django_view_parameter',
+                            'source_function': source_function,
+                            'source_snippet': source_snippet,
+                            'sink': sink,
+                            'sink_type': sink_type,
+                            'sink_function': sink_function,
+                            'sink_snippet': sink_snippet,
+                            'path': path,
+                            'path_snippets': path_snippets,
+                            'length': len(path),
+                            'vulnerability_type': vuln_type,
+                            'confidence': 'medium',  # Lower confidence for implicit paths
+                            'is_sanitized': False,
+                            'sanitizer': None,
+                            'implicit': True,  # Mark as an implicit flow
+                            'description': description,
+                            'recommendations': recommendations,
+                            'cwe': self._map_vulnerability_to_cwe(vuln_type),
+                            'severity': self._calculate_severity(vuln_type, 'medium')
+                        })
         
-        # Check for loop constraints
-        loop_iterations = {}
-        for i in range(len(path)):
-            node_id = path[i]
-            node_data = self.cfg.nodes[node_id]
-            
-            if node_data.get('type') == 'loop_header':
-                loop_id = node_data.get('loop_id', str(node_id))
-                
-                if loop_id not in loop_iterations:
-                    loop_iterations[loop_id] = 0
-                
-                loop_iterations[loop_id] += 1
-                
-                # Check if the loop iteration count is reasonable
-                if loop_iterations[loop_id] > 10:  # Arbitrary limit for analysis
-                    return {
-                        "feasible": False,
-                        "reason": f"Loop {loop_id} appears to iterate too many times"
-                    }
-        
-        # If we reach here, the path is potentially feasible
-        return {
-            "feasible": True,
-            "conditions": conditions,
-            "variables": variables,
-            "loop_iterations": loop_iterations,
-            "sanitization": sanitization
-        }
+        return implicit_paths
     
-    def _check_django_specific_feasibility(self, source_data: Dict[str, Any], sink_data: Dict[str, Any], path: List[int]) -> Optional[Dict[str, Any]]:
+    def _check_django_specific_flow(self, source_data: Dict[str, Any], sink_data: Dict[str, Any]) -> bool:
         """
-        Check Django-specific feasibility patterns.
+        Check for Django-specific data flow patterns.
         
         Args:
             source_data: Data for the source node
             sink_data: Data for the sink node
-            path: The full path between source and sink
         
         Returns:
-            A feasibility result dictionary if a specific pattern is matched, None otherwise
+            True if there's a Django-specific flow pattern
         """
-        # Check for Django form validation
-        if source_data.get('source_type') in ['http_get_parameter', 'http_post_parameter']:
-            # Look for form validation in the path
-            for node_id in path:
-                node_data = self.cfg.nodes[node_id]
-                if node_data.get('type') == 'call':
-                    func_name = node_data.get('function', '')
-                    if 'form.is_valid' in func_name and 'form.cleaned_data' in func_name:
-                        # Django form validation is present, which reduces the risk
-                        return {
-                            "feasible": True,
-                            "reason": "Path contains Django form validation",
-                            "confidence": "low"  # Lower confidence in the vulnerability
-                        }
+        # Check for Django view parameter to any sink
+        if source_data.get('source_type') == 'django_view_parameter':
+            # Django view parameters can flow to any sink
+            return True
         
-        # Check for Django ORM safe queries vs raw queries
-        if sink_data.get('sink_type') == 'raw' and sink_data.get('vulnerability_type') == 'sql_injection':
-            # Raw SQL queries are vulnerable
+        # Check for request parameter to SQL query flow
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           any(s in sink_data.get('sink_type', '') for s in ['raw', 'filter', 'get', 'exclude']):
+            return True
+            
+        # Check for request parameter to template rendering flow
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           any(s in sink_data.get('sink_type', '') for s in ['render', 'render_to_string', 'render_to_response', 'HttpResponse']):
+            return True
+            
+        # Check for request parameter to file operation flow
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           any(s in sink_data.get('sink_type', '') for s in ['open', 'file', 'read']):
+            return True
+            
+        # Check for request parameter to command execution flow
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           any(s in sink_data.get('sink_type', '') for s in ['system', 'popen', 'call', 'check_output']):
+            return True
+            
+        # Check for request parameter to redirect flow (open redirect)
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           'redirect' in sink_data.get('sink_type', ''):
+            return True
+            
+        # Check for request parameter to email flow
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           'send_mail' in sink_data.get('sink_type', ''):
+            return True
+            
+        # Check for request parameter to deserialization flow
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           any(s in sink_data.get('sink_type', '') for s in ['loads', 'load']):
+            return True
+            
+        # Check for request parameter to URL opening flow (SSRF)
+        if any(s in source_data.get('source_type', '') for s in ['http_parameter', 'http_get_parameter', 'http_post_parameter']) and \
+           'urlopen' in sink_data.get('sink_type', ''):
+            return True
+            
+        # Check for implicit flows in Django views
+        if 'django_view_parameter' in source_data.get('source_type', '') and sink_data.get('is_sink', False):
+            return True
+            
+        return False
+    
+    def _check_sanitization(self, path: List[int]) -> Dict[str, Any]:
+        """
+        Check if a path contains sanitization functions.
+        
+        Args:
+            path: List of node IDs representing a path
+            
+        Returns:
+            Dictionary with sanitization information
+        """
+        sanitizers = []
+        
+        for node_id in path:
+            node_data = self.cfg.nodes[node_id]
+            
+            # Check if this is a sanitization function
+            if node_data.get('type') == 'call':
+                func_name = node_data.get('function', '')
+                
+                # Common sanitization functions
+                if any(san in func_name.lower() for san in [
+                    'escape', 'sanitize', 'clean', 'validate', 'filter',
+                    'strip_tags', 'html_escape', 'quote_plus', 'urlencode'
+                ]):
+                    sanitizers.append({
+                        'node': node_id,
+                        'function': func_name
+                    })
+        
+        return {
+            'sanitized': len(sanitizers) > 0,
+            'sanitizer': sanitizers[0]['node'] if sanitizers else None,
+            'sanitizers': sanitizers
+        }
+    
+    def _compute_path_confidence(self, path: List[int], sanitization: Dict[str, Any] = None) -> str:
+        """
+        Compute confidence level for a tainted path.
+        
+        Args:
+            path: List of node IDs representing a path
+            sanitization: Dictionary with sanitization information
+        
+        Returns:
+            Confidence level: 'high', 'medium', or 'low'
+        """
+        # If the path is sanitized, lower confidence
+        if sanitization and sanitization.get('sanitized', False):
+            return 'low'
+            
+        # If the path is very short (direct flow), higher confidence
+        if len(path) <= 3:
+            return 'high'
+            
+        # If the path is very long, lower confidence
+        if len(path) > 10:
+            return 'low'
+            
+        # Default to medium confidence
+        return 'medium'
+
+    def analyze_path_feasibility(self, path: List[int]) -> Dict[str, Any]:
+        """
+        Analyze the feasibility of a path using constraint solving.
+        
+        Args:
+            path: List of node IDs representing a path
+        
+        Returns:
+            Dictionary with feasibility information
+        """
+        if not path:
+            return {'feasible': False, 'reason': 'Empty path'}
+            
+        # Collect path constraints
+        constraints = []
+        contradictions = []
+        
+        for i in range(len(path) - 1):
+            from_node = path[i]
+            to_node = path[i + 1]
+            
+            # Check if there's an edge between these nodes
+            if not self.cfg.has_edge(from_node, to_node):
+                return {'feasible': False, 'reason': f'No edge between nodes {from_node} and {to_node}'}
+                
+            # Get edge data
+            edge_data = self.cfg.edges[from_node, to_node]
+            
+            # If this is a conditional edge, add the constraint
+            if edge_data.get('type') == 'conditional':
+                condition = edge_data.get('condition')
+                branch_type = edge_data.get('branch_type')
+                
+                if condition:
+                    # For 'true' branches, add the condition as is
+                    # For 'false' branches, add the negation of the condition
+                    if branch_type == 'false':
+                        constraints.append(f"NOT ({condition})")
+                    else:
+                        constraints.append(condition)
+                        
+                    # Check for contradictions with previous constraints
+                    for prev_constraint in constraints[:-1]:
+                        if self._are_constraints_contradictory(prev_constraint, constraints[-1]):
+                            contradictions.append((prev_constraint, constraints[-1]))
+        
+        # If there are contradictions, the path is infeasible
+        if contradictions:
             return {
-                "feasible": True,
-                "reason": "Path contains raw SQL query which is vulnerable to injection",
-                "confidence": "high"
+                'feasible': False,
+                'reason': 'Contradictory constraints',
+                'contradictions': contradictions
             }
-        
-        # No specific pattern matched
-        return None
+            
+        # If there are no constraints, the path is definitely feasible
+        if not constraints:
+            return {'feasible': True, 'reason': 'No constraints'}
+            
+        # Try to solve the constraints
+        try:
+            is_satisfiable = self._solve_constraints(constraints)
+            
+            if is_satisfiable:
+                return {'feasible': True, 'reason': 'Constraints are satisfiable'}
+            else:
+                return {'feasible': False, 'reason': 'Constraints are not satisfiable'}
+        except Exception as e:
+            # If we can't solve the constraints, mark as unknown
+            return {
+                'feasible': None,
+                'unknown': True,
+                'reason': f'Could not solve constraints: {str(e)}',
+                'constraints': constraints
+            }
     
-    def _extract_variable_constraints(self, condition_text: str, branch: str) -> Dict[str, Dict[str, Any]]:
+    def _are_constraints_contradictory(self, constraint1: str, constraint2: str) -> bool:
         """
-        Extract variable constraints from a condition.
+        Check if two constraints are contradictory.
+        This is a simple check for direct contradictions like 'x > 5' and 'x <= 5'.
         
         Args:
-            condition_text: The text of the condition
-            branch: The branch taken ('true' or 'false')
+            constraint1: First constraint
+            constraint2: Second constraint
             
         Returns:
-            A dictionary mapping variable names to constraints
+            True if the constraints are contradictory
         """
-        constraints = {}
+        # Simple check for direct negations
+        if constraint1.startswith('NOT (') and constraint1[5:-1] == constraint2:
+            return True
+            
+        if constraint2.startswith('NOT (') and constraint2[5:-1] == constraint1:
+            return True
+            
+        # Check for common comparison contradictions
+        comparisons = {
+            '>': '<=',
+            '<': '>=',
+            '>=': '<',
+            '<=': '>',
+            '==': '!=',
+            '!=': '=='
+        }
         
-        # Simple pattern matching for common comparison patterns
-        # This is a simplified implementation - in a real-world scenario,
-        # you would use a proper parser to analyze the condition
-        
-        # Pattern: var == value
-        if '==' in condition_text:
-            parts = condition_text.split('==')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                value = parts[1].strip()
+        # Extract variable and comparison from constraints
+        # This is a simplified version that works for basic comparisons
+        for op, neg_op in comparisons.items():
+            if op in constraint1:
+                parts1 = constraint1.split(op)
+                var1 = parts1[0].strip()
+                val1 = parts1[1].strip()
                 
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'equals', 'value': value}
-                else:
-                    constraints[var_name] = {'type': 'not_equals', 'value': value}
+                if neg_op in constraint2:
+                    parts2 = constraint2.split(neg_op)
+                    var2 = parts2[0].strip()
+                    val2 = parts2[1].strip()
+                    
+                    # If same variable and same value, constraints are contradictory
+                    if var1 == var2 and val1 == val2:
+                        return True
         
-        # Pattern: var != value
-        elif '!=' in condition_text:
-            parts = condition_text.split('!=')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                value = parts[1].strip()
-                
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'not_equals', 'value': value}
-                else:
-                    constraints[var_name] = {'type': 'equals', 'value': value}
-        
-        # Pattern: var > value
-        elif '>' in condition_text and '>=' not in condition_text:
-            parts = condition_text.split('>')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                value = parts[1].strip()
-                
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'greater_than', 'value': value}
-                else:
-                    constraints[var_name] = {'type': 'less_than_or_equal', 'value': value}
-        
-        # Pattern: var >= value
-        elif '>=' in condition_text:
-            parts = condition_text.split('>=')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                value = parts[1].strip()
-                
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'greater_than_or_equal', 'value': value}
-                else:
-                    constraints[var_name] = {'type': 'less_than', 'value': value}
-        
-        # Pattern: var < value
-        elif '<' in condition_text and '<=' not in condition_text:
-            parts = condition_text.split('<')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                value = parts[1].strip()
-                
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'less_than', 'value': value}
-                else:
-                    constraints[var_name] = {'type': 'greater_than_or_equal', 'value': value}
-        
-        # Pattern: var <= value
-        elif '<=' in condition_text:
-            parts = condition_text.split('<=')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                value = parts[1].strip()
-                
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'less_than_or_equal', 'value': value}
-                else:
-                    constraints[var_name] = {'type': 'greater_than', 'value': value}
-        
-        # Pattern: var in collection
-        elif ' in ' in condition_text:
-            parts = condition_text.split(' in ')
-            if len(parts) == 2:
-                var_name = parts[0].strip()
-                collection = parts[1].strip()
-                
-                if branch == 'true':
-                    constraints[var_name] = {'type': 'in', 'value': collection}
-                else:
-                    constraints[var_name] = {'type': 'not_in', 'value': collection}
-        
-        return constraints
+        return False
     
-    def _are_constraints_compatible(self, existing_constraints: List[Dict[str, Any]], new_constraint: Dict[str, Any]) -> bool:
+    def _solve_constraints(self, constraints: List[str]) -> bool:
         """
-        Check if a new constraint is compatible with existing constraints.
+        Solve a set of constraints to determine if they are satisfiable.
+        This is a simplified version that uses a basic approach for common cases.
         
         Args:
-            existing_constraints: List of existing constraints
-            new_constraint: New constraint to check
-        
+            constraints: List of constraint strings
+            
         Returns:
-            True if the constraints are compatible, False otherwise
+            True if the constraints are satisfiable
         """
-        # This is a simplified implementation - in a real-world scenario,
-        # you would use a constraint solver to check compatibility
+        # For now, we'll use a simplified approach
+        # In a real implementation, you'd use a constraint solver like Z3
         
-        for existing in existing_constraints:
-            # Check for direct contradictions
-            if existing['type'] == 'equals' and new_constraint['type'] == 'equals':
-                if existing['value'] != new_constraint['value']:
+        # Check for simple contradictions
+        for i in range(len(constraints)):
+            for j in range(i + 1, len(constraints)):
+                if self._are_constraints_contradictory(constraints[i], constraints[j]):
                     return False
-            
-            elif existing['type'] == 'equals' and new_constraint['type'] == 'not_equals':
-                if existing['value'] == new_constraint['value']:
-                    return False
-            
-            elif existing['type'] == 'not_equals' and new_constraint['type'] == 'equals':
-                if existing['value'] == new_constraint['value']:
-                    return False
-            
-            # More compatibility checks could be added here
         
+        # If no contradictions found, assume satisfiable
+        # This is a conservative approach - in reality, you'd use a proper solver
         return True
 
     def find_feasible_tainted_paths(self) -> List[Dict[str, Any]]:
         """
-        Find all feasible tainted paths in the control flow graph.
-        A feasible path is one where:
-        1. Data flow is consistent (taint is propagated through the path)
-        2. Path conditions are satisfiable
-        3. The path connects a source to a sink
-        
-        Enhanced to better handle Django-specific patterns and create direct paths
-        when standard analysis doesn't find paths.
-        
+        Find tainted paths that are feasible based on path constraints.
+        This uses constraint solving to determine if a path is actually executable.
+            
         Returns:
-            A list of dictionaries containing information about feasible tainted paths
+            A list of dictionaries, each representing a feasible tainted path
         """
-        # First, find all tainted paths
         tainted_paths = self.find_tainted_paths()
-        
-        # Ensure data dependencies are computed
-        if not hasattr(self, 'data_dependencies'):
-            self.compute_data_dependencies()
-        
         feasible_paths = []
         
-        # If no tainted paths found through standard analysis, try to create direct paths
-        if not tainted_paths:
-            logger.info("No tainted paths found through standard analysis. Attempting direct source-sink connection...")
+        for path_info in tainted_paths:
+            path = path_info['path']
             
-            # Find all sources and sinks in the CFG
-            sources = []
-            sinks = []
+            # Analyze path feasibility
+            feasibility = self.analyze_path_feasibility(path)
             
-            for node_id, node_data in self.cfg.nodes(data=True):
-                if node_data.get('is_source', False):
-                    sources.append(node_id)
-                if node_data.get('is_sink', False):
-                    sinks.append(node_id)
+            # Add feasibility information to the path info
+            path_info['feasibility'] = feasibility
             
-            # Create direct paths between compatible sources and sinks
-            direct_paths = []
-            for source in sources:
-                source_data = self.cfg.nodes[source]
-                for sink in sinks:
-                    sink_data = self.cfg.nodes[sink]
-                    
-                    # Check if this source-sink pair is compatible
-                    source_type = source_data.get('source_type', 'unknown')
-                    sink_type = sink_data.get('sink_type', 'unknown')
-                    vuln_type = sink_data.get('vulnerability_type', 'unknown')
-                    
-                    # Only create paths between compatible sources and sinks
-                    if self._is_compatible_source_sink_pair(source_type, sink_type, vuln_type):
-                        # Create a direct path
-                        path = self._create_direct_source_sink_path(source, sink)
-                        direct_paths.append(path)
-            
-            logger.info(f"Created {len(direct_paths)} direct source-sink paths for analysis")
-            
-            # Analyze these direct paths
-            for path in direct_paths:
-                # Get source and sink info
-                source = path[0]
-                sink = path[-1]
-                source_data = self.cfg.nodes[source]
-                sink_data = self.cfg.nodes[sink]
+            # If the path is feasible or we're not sure, include it
+            if feasibility.get('feasible', False) or feasibility.get('unknown', True):
+                feasible_paths.append(path_info)
                 
-                # Analyze feasibility
-                feasibility_result = self.analyze_path_feasibility(path)
-                
-                if feasibility_result.get('is_feasible', False):
-                    # Extract data flow information
-                    data_flow = self._extract_data_flow_info(path)
-                    
-                    # Compute confidence score
-                    confidence = self._compute_path_confidence(path)
-                    
-                    # Check for sanitization
-                    sanitization = self._check_sanitization(path)
-                    
-                    # Create a record for this feasible path
-                    feasible_path = {
-                        'source': source,
-                        'source_type': source_data.get('source_type', 'unknown'),
-                        'sink': sink,
-                        'sink_type': sink_data.get('sink_type', 'unknown'),
-                        'vulnerability_type': sink_data.get('vulnerability_type', 'unknown'),
-                        'path': path,
-                        'length': len(path),
-                        'confidence': confidence,
-                        'sanitized': sanitization.get('sanitized', False),
-                        'sanitizers': sanitization.get('sanitizers', []),
-                        'data_flow': data_flow,
-                        'feasibility': feasibility_result
-                    }
-                    
-                    feasible_paths.append(feasible_path)
-            else:
-            # Analyze feasibility of each tainted path
-            for tainted_path in tainted_paths:
-                path = tainted_path['path']
-                
-                # Check data flow consistency
-                if not self._check_data_flow_consistency(path):
-                    logger.debug(f"Path {path} is not data flow consistent")
-                    continue
-                
-                # Analyze path feasibility
-                feasibility_result = self.analyze_path_feasibility(path)
-                
-                if feasibility_result.get('is_feasible', False):
-                    # Extract data flow information
-                    data_flow = self._extract_data_flow_info(path)
-                    
-                    # Add feasibility information to the tainted path
-                    tainted_path['feasibility'] = feasibility_result
-                    tainted_path['data_flow'] = data_flow
-                    
-                    feasible_paths.append(tainted_path)
-                else:
-                    logger.debug(f"Path {path} is not feasible: {feasibility_result.get('reason', 'unknown')}")
+                # Adjust confidence based on feasibility
+                if feasibility.get('feasible', False):
+                    # Increase confidence for definitely feasible paths
+                    if path_info['confidence'] == 'medium':
+                        path_info['confidence'] = 'high'
+                elif feasibility.get('unknown', True):
+                    # Slightly decrease confidence for paths with unknown feasibility
+                    if path_info['confidence'] == 'high':
+                        path_info['confidence'] = 'medium'
         
-        logger.info(f"Found {len(feasible_paths)} feasible tainted paths out of {len(tainted_paths)} total paths")
         return feasible_paths
-
-    def _create_direct_source_sink_path(self, source_node: int, sink_node: int) -> List[int]:
-        """
-        Create a direct path between a source and sink node when no path is found through standard analysis.
-        This is useful for cases where the CFG doesn't fully capture the data flow.
-        
-        Args:
-            source_node: The ID of the source node
-            sink_node: The ID of the sink node
-            
-        Returns:
-            A list of node IDs representing a direct path from source to sink
-        """
-        # Create a simple path with just the source and sink
-        path = [source_node, sink_node]
-        
-        # Get node data
-        source_data = self.cfg.nodes[source_node]
-        sink_data = self.cfg.nodes[sink_node]
-        
-        # Log the creation of this direct path
-        source_type = source_data.get('source_type', 'unknown')
-        sink_type = sink_data.get('sink_type', 'unknown')
-        logger.debug(f"Creating direct path from {source_type} source to {sink_type} sink")
-        
-        # Add metadata to the nodes to improve analysis
-        if 'is_source' not in source_data:
-            self.cfg.nodes[source_node]['is_source'] = True
-        
-        if 'is_sink' not in sink_data:
-            self.cfg.nodes[sink_node]['is_sink'] = True
-            
-        # Infer vulnerability type if not present
-        if 'vulnerability_type' not in sink_data:
-            vuln_type = self._infer_vulnerability_type(source_data, sink_data)
-            self.cfg.nodes[sink_node]['vulnerability_type'] = vuln_type
-            
-        return path
 
     def enhance_cfg_with_branch_information(self) -> None:
         """
@@ -1320,3 +1330,503 @@ class ControlFlowBuilder:
             # Avoid self-dependencies
             if def_node != node_id and var in text:
                 self.data_dependencies[node_id].add(def_node) 
+
+    def _is_compatible_source_sink_pair(self, source_type: str, sink_type: str, vuln_type: str) -> bool:
+        """
+        Check if a source-sink pair is compatible for the given vulnerability type.
+        
+        Args:
+            source_type: The type of the source
+            sink_type: The type of the sink
+            vuln_type: The vulnerability type
+            
+        Returns:
+            True if the source-sink pair is compatible, False otherwise
+        """
+        # SQL injection: HTTP parameters to raw SQL queries
+        if vuln_type == 'sql_injection':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['raw', 'execute']:
+                return True
+        
+        # XSS: HTTP parameters to template rendering
+        elif vuln_type == 'xss':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['render', 'template_rendering']:
+                return True
+        
+        # Path traversal: HTTP parameters to file operations
+        elif vuln_type == 'path_traversal':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['file_operation', 'open']:
+                return True
+        
+        # Command injection: HTTP parameters to command execution
+        elif vuln_type == 'command_injection':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter'] and sink_type in ['command_execution', 'system', 'exec']:
+                return True
+        
+        # If no specific rules match, allow the pair by default
+        # This ensures we don't miss potential vulnerabilities
+        return True
+
+    def _get_code_snippet(self, node_id: str) -> Dict[str, str]:
+        """
+        Get a code snippet for a node in the graph.
+        
+        Args:
+            node_id: The ID of the node
+            
+        Returns:
+            Dictionary with code snippet information
+        """
+        node_data = self.cfg.nodes[node_id]
+        file_path = node_data.get('file_path')
+        
+        if not file_path or file_path == 'external' or not os.path.exists(file_path):
+            return {'code': '', 'context_before': '', 'context_after': ''}
+        
+        try:
+            with open(file_path, 'r') as f:
+                lines = f.readlines()
+                
+            # Get line and column information
+            start_line = node_data.get('line', 0)
+            if start_line <= 0 and 'start' in node_data and isinstance(node_data['start'], tuple):
+                start_line = node_data['start'][0] + 1  # Convert to 1-indexed
+                
+            end_line = node_data.get('end_line', start_line)
+            if end_line <= 0 and 'end' in node_data and isinstance(node_data['end'], tuple):
+                end_line = node_data['end'][0] + 1  # Convert to 1-indexed
+                
+            # Ensure we have valid line numbers
+            if start_line <= 0 or start_line > len(lines):
+                return {'code': '', 'context_before': '', 'context_after': ''}
+                
+            # Adjust to 0-indexed for list access
+            start_line -= 1
+            end_line = min(end_line - 1, len(lines) - 1)
+            
+            # Get the code snippet
+            code = ''.join(lines[start_line:end_line+1])
+            
+            # Get context before and after
+            context_before = ''
+            context_after = ''
+            
+            # Get 5 lines before
+            context_start = max(0, start_line - 5)
+            if context_start < start_line:
+                context_before = ''.join(lines[context_start:start_line])
+                
+            # Get 5 lines after
+            context_end = min(len(lines) - 1, end_line + 5)
+            if context_end > end_line:
+                context_after = ''.join(lines[end_line+1:context_end+1])
+                
+            return {
+                'code': code,
+                'context_before': context_before,
+                'context_after': context_after,
+                'file_path': file_path,
+                'start_line': start_line + 1,  # Convert back to 1-indexed
+                'end_line': end_line + 1       # Convert back to 1-indexed
+            }
+        except Exception as e:
+            logger.error(f"Error getting code snippet for node {node_id}: {str(e)}")
+            return {'code': '', 'context_before': '', 'context_after': ''}
+    
+    def _is_taint_propagated(self, source_node: str, target_node: str) -> bool:
+        """
+        Check if taint is propagated from source node to target node.
+        Enhanced to handle more complex taint propagation scenarios and update edge metadata.
+        
+        Args:
+            source_node: Source node ID
+            target_node: Target node ID
+            
+        Returns:
+            True if taint is propagated, False otherwise
+        """
+        # Check if source node exists and has taint information
+        if source_node not in self.cfg.nodes or target_node not in self.cfg.nodes:
+            return False
+            
+        # If source node is not tainted, no propagation
+        if not self.cfg.nodes[source_node].get('tainted', False) and not self.cfg.nodes[source_node].get('is_source', False):
+            return False
+        
+        source_data = self.cfg.nodes[source_node]
+        target_data = self.cfg.nodes[target_node]
+        
+        # Track variable names for better taint tracking
+        source_var_name = source_data.get('variable_name', '')
+        target_var_name = target_data.get('variable_name', '')
+        
+        # Case 1: Direct assignment from tainted source to target
+        if target_data.get('type') == 'assignment':
+            target_text = target_data.get('text', '')
+            if source_var_name and source_var_name in target_text:
+                # Mark target as tainted and propagate source information
+                self.cfg.nodes[target_node]['tainted'] = True
+                self.cfg.nodes[target_node]['taint_source'] = source_data.get('taint_source', source_node)
+                self.cfg.nodes[target_node]['source_type'] = source_data.get('source_type', 'unknown')
+                
+                # Update edge with taint propagation information
+                edge_data = self.cfg.get_edge_data(source_node, target_node) or {}
+                edge_data['taint_propagated'] = True
+                edge_data['variable_name'] = target_var_name
+                self.cfg.add_edge(source_node, target_node, **edge_data)
+                return True
+        
+        # Case 2: Function call with tainted argument
+        if target_data.get('type') == 'call':
+            args = target_data.get('arguments', [])
+            if source_var_name and any(source_var_name in arg for arg in args):
+                # Mark call as having tainted arguments
+                self.cfg.nodes[target_node]['has_tainted_args'] = True
+                if 'tainted_arg_sources' not in self.cfg.nodes[target_node]:
+                    self.cfg.nodes[target_node]['tainted_arg_sources'] = []
+                self.cfg.nodes[target_node]['tainted_arg_sources'].append(source_data.get('taint_source', source_node))
+                
+                # If the call is a sink, mark it as tainted
+                if self.cfg.nodes[target_node].get('is_sink', False):
+                    self.cfg.nodes[target_node]['tainted'] = True
+                
+                # Update edge with taint propagation information
+                edge_data = self.cfg.get_edge_data(source_node, target_node) or {}
+                edge_data['taint_propagated'] = True
+                edge_data['tainted_args'] = [i for i, arg in enumerate(args) if source_var_name in arg]
+                self.cfg.add_edge(source_node, target_node, **edge_data)
+                return True
+        
+        # Case 3: Field access or method call on tainted object
+        if '.' in target_data.get('text', '') and source_var_name:
+            target_text = target_data.get('text', '')
+            if target_text.startswith(source_var_name + '.'):
+                # Extract field name or method
+                field_match = re.search(rf'{re.escape(source_var_name)}\.([a-zA-Z_][a-zA-Z0-9_]*)', target_text)
+                if field_match:
+                    field_name = field_match.group(1)
+                    
+                    # Mark target as tainted through field access
+                    self.cfg.nodes[target_node]['tainted'] = True
+                    self.cfg.nodes[target_node]['taint_source'] = source_data.get('taint_source', source_node)
+                    self.cfg.nodes[target_node]['source_type'] = source_data.get('source_type', 'unknown')
+                    
+                    # Update edge with field access information
+                    edge_data = self.cfg.get_edge_data(source_node, target_node) or {}
+                    edge_data['taint_propagated'] = True
+                    edge_data['field_access'] = True
+                    edge_data['field_name'] = field_name
+                    edge_data['variable_name'] = source_var_name
+                    self.cfg.add_edge(source_node, target_node, **edge_data)
+                    return True
+        
+        # Case 4: String concatenation or operations involving tainted data
+        if target_data.get('type') in ['binary_expression', 'string_concatenation']:
+            target_text = target_data.get('text', '')
+            if source_var_name and source_var_name in target_text:
+                # Mark result of operation as tainted
+                self.cfg.nodes[target_node]['tainted'] = True
+                self.cfg.nodes[target_node]['taint_source'] = source_data.get('taint_source', source_node)
+                self.cfg.nodes[target_node]['source_type'] = source_data.get('source_type', 'unknown')
+                
+                # Update edge with operation information
+                edge_data = self.cfg.get_edge_data(source_node, target_node) or {}
+                edge_data['taint_propagated'] = True
+                edge_data['operation_type'] = target_data.get('type', 'unknown')
+                self.cfg.add_edge(source_node, target_node, **edge_data)
+                return True
+        
+        # Case 5: Return statement with tainted value
+        if target_data.get('type') == 'return' and source_var_name:
+            target_text = target_data.get('text', '')
+            if source_var_name in target_text:
+                # Mark return as tainted
+                self.cfg.nodes[target_node]['tainted'] = True
+                self.cfg.nodes[target_node]['taint_source'] = source_data.get('taint_source', source_node)
+                
+                # Update edge
+                edge_data = self.cfg.get_edge_data(source_node, target_node) or {}
+                edge_data['taint_propagated'] = True
+                edge_data['variable_name'] = source_var_name
+                self.cfg.add_edge(source_node, target_node, **edge_data)
+                return True
+        
+        # Default: No taint propagation detected
+        return False
+    
+    def _generate_vulnerability_description(self, source: int, sink: int) -> str:
+        """
+        Generate a description of the vulnerability.
+        
+        Args:
+            source: Source node ID
+            sink: Sink node ID
+            
+        Returns:
+            Vulnerability description
+        """
+        source_data = self.cfg.nodes[source]
+        sink_data = self.cfg.nodes[sink]
+        
+        source_type = source_data.get('source_type', 'unknown')
+        sink_type = sink_data.get('sink_type', 'unknown')
+        vuln_type = sink_data.get('vulnerability_type', 'unknown')
+        
+        if vuln_type == 'sql_injection':
+            return (f"A potential SQL injection vulnerability was detected. "
+                   f"User input from {source_type} is used in a SQL operation "
+                   f"without proper sanitization. This could allow an attacker to execute "
+                   f"arbitrary SQL commands on the database.")
+        elif vuln_type == 'command_injection':
+            return (f"A potential command injection vulnerability was detected. "
+                   f"User input from {source_type} is used in a command execution function "
+                   f"without proper validation. This could allow an attacker to execute "
+                   f"arbitrary system commands on the server.")
+        elif vuln_type == 'xss':
+            return (f"A potential cross-site scripting (XSS) vulnerability was detected. "
+                   f"User input from {source_type} is rendered in a template "
+                   f"without proper escaping. This could allow an attacker to inject "
+                   f"malicious scripts that execute in users' browsers.")
+        elif vuln_type == 'path_traversal':
+            return (f"A potential path traversal vulnerability was detected. "
+                   f"User input from {source_type} is used in a file operation "
+                   f"without proper path validation. This could allow an attacker to access "
+                   f"files outside the intended directory.")
+        else:
+            return (f"A potential security vulnerability was detected. "
+                   f"User input from {source_type} flows to {sink_type} "
+                   f"without proper validation or sanitization.")
+    
+    def _generate_fix_recommendations(self, vuln_type: str) -> List[Dict[str, str]]:
+        """
+        Generate recommendations for fixing a vulnerability.
+        
+        Args:
+            vuln_type: Type of vulnerability
+            
+        Returns:
+            List of fix recommendations
+        """
+        fix_recommendations = []
+        
+        if vuln_type == 'sql_injection':
+            fix_recommendations.append({
+                'type': 'sanitization',
+                'description': 'Use parameterized queries instead of string concatenation',
+                'example': "cursor.execute('SELECT * FROM users WHERE username = %s', [username])"
+            })
+        elif vuln_type == 'xss':
+            fix_recommendations.append({
+                'type': 'sanitization',
+                'description': 'Use HTML escaping for user-controlled content',
+                'example': "from django.utils.html import escape\noutput = escape(user_input)"
+            })
+        elif vuln_type == 'command_injection':
+            fix_recommendations.append({
+                'type': 'sanitization',
+                'description': 'Use safe alternatives to os.system or validate command arguments',
+                'example': "import shlex\nsafe_args = shlex.quote(user_input)\nsubprocess.run(['ping', safe_args], shell=False)"
+            })
+        elif vuln_type == 'path_traversal':
+            fix_recommendations.append({
+                'type': 'validation',
+                'description': 'Validate file paths to prevent directory traversal',
+                'example': "import os\nfrom pathlib import Path\n\ndef is_safe_path(basedir, path):\n    return os.path.abspath(path).startswith(basedir)"
+            })
+        
+        return fix_recommendations
+    
+    def _check_path_feasibility(self, path: List[int]) -> bool:
+        """
+        Check if a path is feasible by analyzing constraints along the path.
+        Uses constraint solving to determine if the path is actually executable.
+        
+        Args:
+            path: List of node IDs in the path
+            
+        Returns:
+            True if the path is feasible, False otherwise
+        """
+        # Collect constraints along the path
+        constraints = []
+        
+        for i in range(len(path) - 1):
+            node_id = path[i]
+            node_data = self.cfg.nodes[node_id]
+            
+            # If this is a condition node, extract the constraint
+            if node_data.get('type') == 'condition':
+                constraint = node_data.get('condition', '')
+                if constraint:
+                    constraints.append(constraint)
+                    
+                    # Check if the next node is a true or false branch
+                    next_node = path[i + 1]
+                    edge_data = self.cfg.get_edge_data(node_id, next_node)
+                    if edge_data and edge_data.get('branch') == 'false':
+                        # Negate the constraint for false branches
+                        constraints[-1] = f"not ({constraint})"
+        
+        # If no constraints, the path is feasible
+        if not constraints:
+            return True
+            
+        # Check if constraints are contradictory
+        for i in range(len(constraints)):
+            for j in range(i + 1, len(constraints)):
+                if self._are_constraints_contradictory(constraints[i], constraints[j]):
+                    return False
+        
+        # Try to solve the constraints
+        return self._solve_constraints(constraints)
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """
+        Convert the CFG to a dictionary for serialization.
+        Enhanced to include code snippets and context for better LLM analysis.
+        
+        Returns:
+            Dictionary representation of the CFG
+        """
+        nodes = []
+        for node_id, node_data in self.cfg.nodes(data=True):
+            # Get code snippet for this node
+            snippet = self._get_code_snippet(node_id)
+            
+            node_dict = {
+                'id': node_id,
+                'label': node_data.get('label', ''),
+                'type': node_data.get('type', 'unknown'),
+                'file_path': node_data.get('file_path', ''),
+                'start_line': node_data.get('start_point', (0, 0))[0] + 1 if 'start_point' in node_data else 0,
+                'end_line': node_data.get('end_point', (0, 0))[0] + 1 if 'end_point' in node_data else 0,
+                'text': node_data.get('text', ''),
+                'function': node_data.get('function', ''),
+                'is_entry': node_id in self.entry_nodes.values(),
+                'is_exit': node_id in self.exit_nodes.values(),
+                'is_source': node_data.get('is_source', False),
+                'is_sink': node_data.get('is_sink', False),
+                'is_sanitizer': node_data.get('is_sanitizer', False),
+                'is_validator': node_data.get('is_validator', False),
+                'tainted': node_data.get('tainted', False),
+                'source_type': node_data.get('source_type', ''),
+                'sink_type': node_data.get('sink_type', ''),
+                'code_snippet': snippet.get('code', ''),
+                'context_before': snippet.get('context_before', ''),
+                'context_after': snippet.get('context_after', '')
+            }
+            
+            # Add vulnerability information if available
+            if node_data.get('is_vulnerable', False):
+                node_dict['is_vulnerable'] = True
+                node_dict['vulnerability_type'] = node_data.get('vulnerability_type', 'unknown')
+                
+                # Add taint sources if available
+                if 'taint_sources' in node_data:
+                    node_dict['taint_sources'] = node_data['taint_sources']
+                    
+                # Add detailed vulnerability information
+                node_dict['vulnerability_details'] = {
+                    'description': self._generate_vulnerability_description(node_id, node_data.get('taint_sources', [])[0] if node_data.get('taint_sources') else None),
+                    'recommendations': self._generate_fix_recommendations(node_data.get('vulnerability_type', 'unknown')),
+                    'confidence': node_data.get('confidence', 'medium'),
+                    'cwe': self._map_vulnerability_to_cwe(node_data.get('vulnerability_type', 'unknown')),
+                    'severity': self._calculate_severity(node_data.get('vulnerability_type', 'unknown'), node_data.get('confidence', 'medium'))
+                }
+            
+            nodes.append(node_dict)
+        
+        edges = []
+        for source, target, data in self.cfg.edges(data=True):
+            edge_dict = {
+                'source': source,
+                'target': target,
+                'type': data.get('type', 'unknown'),
+                'taint_propagated': data.get('taint_propagated', False)
+            }
+            
+            # Add variable name if available
+            if 'variable_name' in data:
+                edge_dict['variable_name'] = data['variable_name']
+            
+            # Add tainted args if available
+            if 'tainted_args' in data:
+                edge_dict['tainted_args'] = data['tainted_args']
+                
+            # Add branch information if available
+            if 'branch' in data:
+                edge_dict['branch'] = data['branch']
+                edge_dict['condition'] = data.get('condition', '')
+            
+            edges.append(edge_dict)
+        
+        return {
+            'nodes': nodes,
+            'edges': edges
+        }
+        
+    def _map_vulnerability_to_cwe(self, vuln_type: str) -> str:
+        """
+        Map vulnerability type to CWE ID.
+        
+        Args:
+            vuln_type: Vulnerability type
+            
+        Returns:
+            CWE ID
+        """
+        cwe_mapping = {
+            'sql_injection': 'CWE-89',
+            'xss': 'CWE-79',
+            'command_injection': 'CWE-78',
+            'path_traversal': 'CWE-22',
+            'deserialization': 'CWE-502',
+            'csrf': 'CWE-352',
+            'ssrf': 'CWE-918',
+            'open_redirect': 'CWE-601',
+            'authentication': 'CWE-287',
+            'authorization': 'CWE-285',
+            'insecure_direct_object_reference': 'CWE-639',
+            'insecure_cryptography': 'CWE-327',
+            'information_disclosure': 'CWE-200',
+            'insecure_deserialization': 'CWE-502',
+            'xml_external_entity': 'CWE-611',
+            'denial_of_service': 'CWE-400',
+            'race_condition': 'CWE-362',
+            'memory_corruption': 'CWE-119'
+        }
+        
+        return cwe_mapping.get(vuln_type.lower(), 'CWE-1035')  # Default to "Vulnerable Code"
+        
+    def _calculate_severity(self, vuln_type: str, confidence: str) -> str:
+        """
+        Calculate severity based on vulnerability type and confidence.
+        
+        Args:
+            vuln_type: Vulnerability type
+            confidence: Confidence level
+            
+        Returns:
+            Severity level
+        """
+        # High-severity vulnerabilities
+        high_severity_vulns = ['sql_injection', 'command_injection', 'deserialization', 'insecure_deserialization']
+        
+        # Medium-severity vulnerabilities
+        medium_severity_vulns = ['xss', 'path_traversal', 'csrf', 'ssrf', 'open_redirect', 'authentication', 'authorization']
+        
+        if vuln_type.lower() in high_severity_vulns:
+            if confidence.lower() == 'high':
+                return 'critical'
+            else:
+                return 'high'
+        elif vuln_type.lower() in medium_severity_vulns:
+            if confidence.lower() == 'high':
+                return 'high'
+            else:
+                return 'medium'
+        else:
+            if confidence.lower() == 'high':
+                return 'medium'
+            else:
+                return 'low' 

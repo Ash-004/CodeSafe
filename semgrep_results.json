@@ -1,0 +1,1162 @@
+{
+  "version": "1.127.1",
+  "results": [
+    {
+      "check_id": "python.django.security.django-no-csrf-token.django-no-csrf-token",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+      "start": {
+        "line": 18,
+        "col": 3,
+        "offset": 454
+      },
+      "end": {
+        "line": 32,
+        "col": 10,
+        "offset": 892
+      },
+      "extra": {
+        "message": "Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.",
+        "metadata": {
+          "category": "security",
+          "cwe": "CWE-352: Cross-Site Request Forgery (CSRF)",
+          "references": [
+            "https://docs.djangoproject.com/en/4.2/howto/csrf/"
+          ],
+          "confidence": "MEDIUM",
+          "likelihood": "MEDIUM",
+          "impact": "MEDIUM",
+          "subcategory": [
+            "audit"
+          ],
+          "technology": [
+            "django"
+          ],
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Cross-Site Request Forgery (CSRF)"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.django-no-csrf-token.django-no-csrf-token",
+          "shortlink": "https://sg.run/N0Bp"
+        },
+        "severity": "WARNING",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.django.security.django-no-csrf-token.django-no-csrf-token",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_confirm.html",
+      "start": {
+        "line": 7,
+        "col": 9,
+        "offset": 175
+      },
+      "end": {
+        "line": 25,
+        "col": 16,
+        "offset": 912
+      },
+      "extra": {
+        "message": "Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.",
+        "metadata": {
+          "category": "security",
+          "cwe": "CWE-352: Cross-Site Request Forgery (CSRF)",
+          "references": [
+            "https://docs.djangoproject.com/en/4.2/howto/csrf/"
+          ],
+          "confidence": "MEDIUM",
+          "likelihood": "MEDIUM",
+          "impact": "MEDIUM",
+          "subcategory": [
+            "audit"
+          ],
+          "technology": [
+            "django"
+          ],
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Cross-Site Request Forgery (CSRF)"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.django-no-csrf-token.django-no-csrf-token",
+          "shortlink": "https://sg.run/N0Bp"
+        },
+        "severity": "WARNING",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.django.security.django-no-csrf-token.django-no-csrf-token",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+      "start": {
+        "line": 18,
+        "col": 3,
+        "offset": 413
+      },
+      "end": {
+        "line": 35,
+        "col": 10,
+        "offset": 932
+      },
+      "extra": {
+        "message": "Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.",
+        "metadata": {
+          "category": "security",
+          "cwe": "CWE-352: Cross-Site Request Forgery (CSRF)",
+          "references": [
+            "https://docs.djangoproject.com/en/4.2/howto/csrf/"
+          ],
+          "confidence": "MEDIUM",
+          "likelihood": "MEDIUM",
+          "impact": "MEDIUM",
+          "subcategory": [
+            "audit"
+          ],
+          "technology": [
+            "django"
+          ],
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Cross-Site Request Forgery (CSRF)"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.django-no-csrf-token.django-no-csrf-token",
+          "shortlink": "https://sg.run/N0Bp"
+        },
+        "severity": "WARNING",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.django.security.django-no-csrf-token.django-no-csrf-token",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/user/changepass.html",
+      "start": {
+        "line": 5,
+        "col": 3,
+        "offset": 77
+      },
+      "end": {
+        "line": 22,
+        "col": 10,
+        "offset": 609
+      },
+      "extra": {
+        "message": "Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.",
+        "metadata": {
+          "category": "security",
+          "cwe": "CWE-352: Cross-Site Request Forgery (CSRF)",
+          "references": [
+            "https://docs.djangoproject.com/en/4.2/howto/csrf/"
+          ],
+          "confidence": "MEDIUM",
+          "likelihood": "MEDIUM",
+          "impact": "MEDIUM",
+          "subcategory": [
+            "audit"
+          ],
+          "technology": [
+            "django"
+          ],
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Cross-Site Request Forgery (CSRF)"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.django-no-csrf-token.django-no-csrf-token",
+          "shortlink": "https://sg.run/N0Bp"
+        },
+        "severity": "WARNING",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.django.security.django-no-csrf-token.django-no-csrf-token",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/guestbook.html",
+      "start": {
+        "line": 5,
+        "col": 3,
+        "offset": 77
+      },
+      "end": {
+        "line": 19,
+        "col": 10,
+        "offset": 545
+      },
+      "extra": {
+        "message": "Manually-created forms in django templates should specify a csrf_token to prevent CSRF attacks.",
+        "metadata": {
+          "category": "security",
+          "cwe": "CWE-352: Cross-Site Request Forgery (CSRF)",
+          "references": [
+            "https://docs.djangoproject.com/en/4.2/howto/csrf/"
+          ],
+          "confidence": "MEDIUM",
+          "likelihood": "MEDIUM",
+          "impact": "MEDIUM",
+          "subcategory": [
+            "audit"
+          ],
+          "technology": [
+            "django"
+          ],
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Cross-Site Request Forgery (CSRF)"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.django-no-csrf-token.django-no-csrf-token",
+          "shortlink": "https://sg.run/N0Bp"
+        },
+        "severity": "WARNING",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.django.security.injection.command.subprocess-injection.subprocess-injection",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "start": {
+        "line": 40,
+        "col": 19,
+        "offset": 1395
+      },
+      "end": {
+        "line": 40,
+        "col": 99,
+        "offset": 1475
+      },
+      "extra": {
+        "message": "Detected user input entering a `subprocess` call unsafely. This could result in a command injection vulnerability. An attacker could use this vulnerability to execute arbitrary commands on the host, which allows them to download malware, scan sensitive data, or run any command they wish on the server. Do not let users choose the command to run. In general, prefer to use Python API versions of system commands. If you must use subprocess, use a dictionary to allowlist a set of commands.",
+        "metadata": {
+          "category": "security",
+          "technology": [
+            "flask"
+          ],
+          "owasp": [
+            "A01:2017 - Injection",
+            "A03:2021 - Injection"
+          ],
+          "cwe": [
+            "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+          ],
+          "references": [
+            "https://semgrep.dev/docs/cheat-sheets/python-command-injection/"
+          ],
+          "confidence": "HIGH",
+          "cwe2022-top25": true,
+          "cwe2021-top25": true,
+          "subcategory": [
+            "vuln"
+          ],
+          "likelihood": "MEDIUM",
+          "impact": "HIGH",
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Command Injection"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.injection.command.subprocess-injection.subprocess-injection",
+          "shortlink": "https://sg.run/49BE"
+        },
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "start": {
+        "line": 40,
+        "col": 43,
+        "offset": 1419
+      },
+      "end": {
+        "line": 40,
+        "col": 86,
+        "offset": 1462
+      },
+      "extra": {
+        "message": "Detected subprocess function 'testconn' with user controlled data. A malicious actor could leverage this to perform command injection. You may consider using 'shlex.escape()'.",
+        "metadata": {
+          "owasp": [
+            "A01:2017 - Injection",
+            "A03:2021 - Injection"
+          ],
+          "cwe": [
+            "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+          ],
+          "asvs": {
+            "control_id": "5.3.8 OS Command Injection",
+            "control_url": "https://github.com/OWASP/ASVS/blob/master/4.0/en/0x13-V5-Validation-Sanitization-Encoding.md#v53-output-encoding-and-injection-prevention-requirements",
+            "section": "V5: Validation, Sanitization and Encoding Verification Requirements",
+            "version": "4"
+          },
+          "references": [
+            "https://stackoverflow.com/questions/3172470/actual-meaning-of-shell-true-in-subprocess",
+            "https://docs.python.org/3/library/subprocess.html",
+            "https://docs.python.org/3/library/shlex.html",
+            "https://semgrep.dev/docs/cheat-sheets/python-command-injection/"
+          ],
+          "category": "security",
+          "technology": [
+            "python"
+          ],
+          "confidence": "MEDIUM",
+          "cwe2022-top25": true,
+          "cwe2021-top25": true,
+          "subcategory": [
+            "vuln"
+          ],
+          "likelihood": "MEDIUM",
+          "impact": "HIGH",
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Command Injection"
+          ],
+          "source": "https://semgrep.dev/r/python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use",
+          "shortlink": "https://sg.run/NWxp"
+        },
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "start": {
+        "line": 40,
+        "col": 94,
+        "offset": 1470
+      },
+      "end": {
+        "line": 40,
+        "col": 98,
+        "offset": 1474
+      },
+      "extra": {
+        "message": "Found 'subprocess' function 'check_output' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead.",
+        "fix": "False",
+        "metadata": {
+          "source-rule-url": "https://bandit.readthedocs.io/en/latest/plugins/b602_subprocess_popen_with_shell_equals_true.html",
+          "owasp": [
+            "A01:2017 - Injection",
+            "A03:2021 - Injection"
+          ],
+          "cwe": [
+            "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+          ],
+          "references": [
+            "https://stackoverflow.com/questions/3172470/actual-meaning-of-shell-true-in-subprocess",
+            "https://docs.python.org/3/library/subprocess.html"
+          ],
+          "category": "security",
+          "technology": [
+            "python"
+          ],
+          "cwe2022-top25": true,
+          "cwe2021-top25": true,
+          "subcategory": [
+            "secure default"
+          ],
+          "likelihood": "HIGH",
+          "impact": "LOW",
+          "confidence": "MEDIUM",
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Command Injection"
+          ],
+          "source": "https://semgrep.dev/r/python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+          "shortlink": "https://sg.run/J92w"
+        },
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.django.security.injection.command.subprocess-injection.subprocess-injection",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "start": {
+        "line": 69,
+        "col": 23,
+        "offset": 2541
+      },
+      "end": {
+        "line": 69,
+        "col": 76,
+        "offset": 2594
+      },
+      "extra": {
+        "message": "Detected user input entering a `subprocess` call unsafely. This could result in a command injection vulnerability. An attacker could use this vulnerability to execute arbitrary commands on the host, which allows them to download malware, scan sensitive data, or run any command they wish on the server. Do not let users choose the command to run. In general, prefer to use Python API versions of system commands. If you must use subprocess, use a dictionary to allowlist a set of commands.",
+        "metadata": {
+          "category": "security",
+          "technology": [
+            "flask"
+          ],
+          "owasp": [
+            "A01:2017 - Injection",
+            "A03:2021 - Injection"
+          ],
+          "cwe": [
+            "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+          ],
+          "references": [
+            "https://semgrep.dev/docs/cheat-sheets/python-command-injection/"
+          ],
+          "confidence": "HIGH",
+          "cwe2022-top25": true,
+          "cwe2021-top25": true,
+          "subcategory": [
+            "vuln"
+          ],
+          "likelihood": "MEDIUM",
+          "impact": "HIGH",
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Command Injection"
+          ],
+          "source": "https://semgrep.dev/r/python.django.security.injection.command.subprocess-injection.subprocess-injection",
+          "shortlink": "https://sg.run/49BE"
+        },
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "start": {
+        "line": 69,
+        "col": 58,
+        "offset": 2576
+      },
+      "end": {
+        "line": 69,
+        "col": 62,
+        "offset": 2580
+      },
+      "extra": {
+        "message": "Detected subprocess function 'filerunner' with user controlled data. A malicious actor could leverage this to perform command injection. You may consider using 'shlex.escape()'.",
+        "metadata": {
+          "owasp": [
+            "A01:2017 - Injection",
+            "A03:2021 - Injection"
+          ],
+          "cwe": [
+            "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+          ],
+          "asvs": {
+            "control_id": "5.3.8 OS Command Injection",
+            "control_url": "https://github.com/OWASP/ASVS/blob/master/4.0/en/0x13-V5-Validation-Sanitization-Encoding.md#v53-output-encoding-and-injection-prevention-requirements",
+            "section": "V5: Validation, Sanitization and Encoding Verification Requirements",
+            "version": "4"
+          },
+          "references": [
+            "https://stackoverflow.com/questions/3172470/actual-meaning-of-shell-true-in-subprocess",
+            "https://docs.python.org/3/library/subprocess.html",
+            "https://docs.python.org/3/library/shlex.html",
+            "https://semgrep.dev/docs/cheat-sheets/python-command-injection/"
+          ],
+          "category": "security",
+          "technology": [
+            "python"
+          ],
+          "confidence": "MEDIUM",
+          "cwe2022-top25": true,
+          "cwe2021-top25": true,
+          "subcategory": [
+            "vuln"
+          ],
+          "likelihood": "MEDIUM",
+          "impact": "HIGH",
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Command Injection"
+          ],
+          "source": "https://semgrep.dev/r/python.lang.security.dangerous-subprocess-use.dangerous-subprocess-use",
+          "shortlink": "https://sg.run/NWxp"
+        },
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    },
+    {
+      "check_id": "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "start": {
+        "line": 69,
+        "col": 71,
+        "offset": 2589
+      },
+      "end": {
+        "line": 69,
+        "col": 75,
+        "offset": 2593
+      },
+      "extra": {
+        "message": "Found 'subprocess' function 'check_output' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead.",
+        "fix": "False",
+        "metadata": {
+          "source-rule-url": "https://bandit.readthedocs.io/en/latest/plugins/b602_subprocess_popen_with_shell_equals_true.html",
+          "owasp": [
+            "A01:2017 - Injection",
+            "A03:2021 - Injection"
+          ],
+          "cwe": [
+            "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+          ],
+          "references": [
+            "https://stackoverflow.com/questions/3172470/actual-meaning-of-shell-true-in-subprocess",
+            "https://docs.python.org/3/library/subprocess.html"
+          ],
+          "category": "security",
+          "technology": [
+            "python"
+          ],
+          "cwe2022-top25": true,
+          "cwe2021-top25": true,
+          "subcategory": [
+            "secure default"
+          ],
+          "likelihood": "HIGH",
+          "impact": "LOW",
+          "confidence": "MEDIUM",
+          "license": "Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license",
+          "vulnerability_class": [
+            "Command Injection"
+          ],
+          "source": "https://semgrep.dev/r/python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+          "shortlink": "https://sg.run/J92w"
+        },
+        "severity": "ERROR",
+        "fingerprint": "requires login",
+        "lines": "requires login",
+        "validation_state": "NO_VALIDATOR",
+        "engine_kind": "OSS"
+      }
+    }
+  ],
+  "errors": [
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 3,
+              "col": 18,
+              "offset": 68
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html",
+            "start": {
+              "line": 19,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 19,
+              "col": 15,
+              "offset": 14
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line /home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html:1:\n `{% extends \"core/base.html\" %}\n{% block content %}\n{% load static %}` was unexpected",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html",
+      "spans": [
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 3,
+            "col": 18,
+            "offset": 68
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html",
+          "start": {
+            "line": 19,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 19,
+            "col": 15,
+            "offset": 14
+          }
+        }
+      ]
+    },
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 5,
+              "col": 23,
+              "offset": 75
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+            "start": {
+              "line": 7,
+              "col": 3,
+              "offset": 0
+            },
+            "end": {
+              "line": 10,
+              "col": 35,
+              "offset": 65
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+            "start": {
+              "line": 13,
+              "col": 5,
+              "offset": 0
+            },
+            "end": {
+              "line": 13,
+              "col": 15,
+              "offset": 10
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+            "start": {
+              "line": 15,
+              "col": 5,
+              "offset": 0
+            },
+            "end": {
+              "line": 16,
+              "col": 14,
+              "offset": 25
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+            "start": {
+              "line": 36,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 36,
+              "col": 15,
+              "offset": 14
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line /home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html:1:\n `{% extends \"core/base.html\" %}\n\n{% block content %}\n\n  {% if form.errors %}` was unexpected",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+      "spans": [
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 5,
+            "col": 23,
+            "offset": 75
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+          "start": {
+            "line": 7,
+            "col": 3,
+            "offset": 0
+          },
+          "end": {
+            "line": 10,
+            "col": 35,
+            "offset": 65
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+          "start": {
+            "line": 13,
+            "col": 5,
+            "offset": 0
+          },
+          "end": {
+            "line": 13,
+            "col": 15,
+            "offset": 10
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+          "start": {
+            "line": 15,
+            "col": 5,
+            "offset": 0
+          },
+          "end": {
+            "line": 16,
+            "col": 14,
+            "offset": 25
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+          "start": {
+            "line": 36,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 36,
+            "col": 15,
+            "offset": 14
+          }
+        }
+      ]
+    },
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/core/base.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 1,
+              "col": 18,
+              "offset": 17
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line /home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/core/base.html:1:\n `{% load static %}` was unexpected",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/core/base.html",
+      "spans": [
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/core/base.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 1,
+            "col": 18,
+            "offset": 17
+          }
+        }
+      ]
+    },
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 3,
+              "col": 20,
+              "offset": 51
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html",
+            "start": {
+              "line": 10,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 10,
+              "col": 15,
+              "offset": 14
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line /home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html:1:\n `{% extends \"core/base.html\" %}\n\n{% block content %}` was unexpected",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html",
+      "spans": [
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 3,
+            "col": 20,
+            "offset": 51
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html",
+          "start": {
+            "line": 10,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 10,
+            "col": 15,
+            "offset": 14
+          }
+        }
+      ]
+    },
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 5,
+              "col": 23,
+              "offset": 75
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+            "start": {
+              "line": 7,
+              "col": 3,
+              "offset": 0
+            },
+            "end": {
+              "line": 10,
+              "col": 35,
+              "offset": 65
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+            "start": {
+              "line": 13,
+              "col": 5,
+              "offset": 0
+            },
+            "end": {
+              "line": 13,
+              "col": 15,
+              "offset": 10
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+            "start": {
+              "line": 15,
+              "col": 5,
+              "offset": 0
+            },
+            "end": {
+              "line": 16,
+              "col": 14,
+              "offset": 25
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+            "start": {
+              "line": 39,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 39,
+              "col": 15,
+              "offset": 14
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line /home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html:1:\n `{% extends \"core/base.html\" %}\n\n{% block content %}\n\n  {% if form.errors %}` was unexpected",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+      "spans": [
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 5,
+            "col": 23,
+            "offset": 75
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+          "start": {
+            "line": 7,
+            "col": 3,
+            "offset": 0
+          },
+          "end": {
+            "line": 10,
+            "col": 35,
+            "offset": 65
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+          "start": {
+            "line": 13,
+            "col": 5,
+            "offset": 0
+          },
+          "end": {
+            "line": 13,
+            "col": 15,
+            "offset": 10
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+          "start": {
+            "line": 15,
+            "col": 5,
+            "offset": 0
+          },
+          "end": {
+            "line": 16,
+            "col": 14,
+            "offset": 25
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+          "start": {
+            "line": 39,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 39,
+            "col": 15,
+            "offset": 14
+          }
+        }
+      ]
+    },
+    {
+      "code": 3,
+      "level": "warn",
+      "type": [
+        "PartialParsing",
+        [
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html",
+            "start": {
+              "line": 1,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 3,
+              "col": 20,
+              "offset": 51
+            }
+          },
+          {
+            "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html",
+            "start": {
+              "line": 9,
+              "col": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 9,
+              "col": 15,
+              "offset": 14
+            }
+          }
+        ]
+      ],
+      "message": "Syntax error at line /home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html:1:\n `{% extends \"core/base.html\" %}\n\n{% block content %}` was unexpected",
+      "path": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html",
+      "spans": [
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html",
+          "start": {
+            "line": 1,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 3,
+            "col": 20,
+            "offset": 51
+          }
+        },
+        {
+          "file": "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html",
+          "start": {
+            "line": 9,
+            "col": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 9,
+            "col": 15,
+            "offset": 14
+          }
+        }
+      ]
+    }
+  ],
+  "paths": {
+    "scanned": [
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/README.md",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/__init__.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/__pycache__/__init__.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/__pycache__/admin.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/__pycache__/models.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/__pycache__/urls.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/__pycache__/views.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/admin.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/apps.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/migrations/0001_initial.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/migrations/0002_guestbook_pub_date.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/migrations/__init__.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/migrations/__pycache__/0001_initial.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/migrations/__pycache__/0002_guestbook_pub_date.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/migrations/__pycache__/__init__.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/models.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/core/navinfo.ini",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/core/style.css",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/core/vdss.png",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/scripts/__pycache__/datetime.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/scripts/dt.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/scripts/fibonacci.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/static/scripts/version.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/core/base.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/core/index.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/logged_out.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/login.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_complete.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_confirm.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_done.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_email.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/password_reset_form.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/registration/signup.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/user/changepass.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/user/profile.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/filerunner.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/guestbook.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/testconn.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/templates/utils/userlookup.html",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/tests.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/urls.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/core/views.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/db.sqlite3",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/manage.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/__init__.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/__pycache__/__init__.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/__pycache__/settings.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/__pycache__/urls.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/__pycache__/wsgi.cpython-38.pyc",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/asgi.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/settings.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/urls.py",
+      "/home/ash/Projects/CodeSafe/vulnerable-django-app/vda/vda/wsgi.py"
+    ]
+  },
+  "time": {
+    "rules": [],
+    "rules_parse_time": 1.1659729480743408,
+    "profiling_times": {
+      "config_time": 9.821578025817871,
+      "core_time": 2.0247771739959717,
+      "ignores_time": 0.0010581016540527344,
+      "total_time": 11.8480384349823
+    },
+    "parsing_time": {
+      "total_time": 0.16554927825927734,
+      "per_file_time": {
+        "mean": 0.006621971130371094,
+        "std_dev": 8.519000919059184e-05
+      },
+      "very_slow_files": []
+    },
+    "targets": [],
+    "total_bytes": 0,
+    "max_memory_bytes": 710435776
+  },
+  "skipped_rules": []
+}
