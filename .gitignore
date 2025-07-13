@@ -157,17 +157,14 @@ config/local_config.yaml
 build/languages.so 
 plan.md
 
-parser_enhancement_plan.md
-ast,callgraph,mctsr.txt
-# Frontend Next.js files
-frontend/.next/
 frontend/node_modules/
-frontend/app/
-frontend/components/
-frontend/hooks/
-frontend/public/
-frontend/styles/
-frontend/*.json
-frontend/*.ts
-frontend/*.mjs
-frontend/*.d.ts
+django_analysis_results.json
+django_callgraph.json
+final_report.json
+final_report.md
+final_report.json
+semgrep_results.json
+reports/
+repositories/
+.context/
+frontend/frontend/
