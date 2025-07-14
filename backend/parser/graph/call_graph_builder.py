@@ -307,16 +307,23 @@ class CallGraphBuilder:
             logger.info(f"Could not resolve call to '{callee_name}' from scope '{caller_scope}'")
     
     def _check_call_taint_propagation(self, call_node: NormalizedASTNode, caller_scope: str, call_id: str, callee_qname: str):
-        """Check if taint is propagated through a function call with enhanced tracking."""
+        """
+        Check if taint is propagated through a function call with enhanced argument and parameter tracking.
+        
+        Args:
+            call_node: The AST node representing the function call
+            caller_scope: The qualified name of the caller scope
+            call_id: The unique ID for this call instance
+            callee_qname: The qualified name of the called function
+        """
         # Get the arguments to the call
         args = call_node.get_call_arguments()
         
         # Check if any arguments are tainted
         tainted_args = []
         for i, arg in enumerate(args):
-            arg_qname = self.ast_parser.resolver.resolve(arg.text, call_node.file_path, caller_scope)
-            if arg_qname and self.graph.has_node(arg_qname) and self.graph.nodes[arg_qname].get('is_tainted'):
-                tainted_args.append((i, arg_qname))
+            if self._is_argument_tainted(arg.text, caller_scope):
+                tainted_args.append((i, arg.text))
         
         if tainted_args:
             # Mark the edge as propagating taint
@@ -334,10 +341,14 @@ class CallGraphBuilder:
                 
                 # Track the source of tainted data
                 taint_sources = []
-                for _, arg_qname in tainted_args:
-                    source_node = self._find_taint_source(arg_qname)
-                    if source_node:
-                        taint_sources.append(source_node)
+                for _, arg_text in tainted_args:
+                    # Only try to resolve if it looks like a variable name, not a literal
+                    if self._is_resolvable_name(arg_text):
+                        arg_qname = self.ast_parser.resolver.resolve(arg_text, call_node.file_path, caller_scope)
+                        if arg_qname:
+                            source_node = self._find_taint_source(arg_qname)
+                            if source_node:
+                                taint_sources.append(source_node)
                 
                 self.graph.nodes[call_id]['taint_sources'] = taint_sources
             
@@ -349,7 +360,20 @@ class CallGraphBuilder:
             logger.debug(f"Taint propagated from {caller_scope} to {call_id} through arguments {[i for i, _ in tainted_args]}")
     
     def _is_argument_tainted(self, arg_text: str, scope: str) -> bool:
-        """Check if an argument is tainted based on symbol information."""
+        """
+        Check if an argument is tainted based on symbol information.
+        
+        Args:
+            arg_text: The text of the argument
+            scope: The current scope
+            
+        Returns:
+            True if the argument is tainted, False otherwise
+        """
+        # Only try to resolve if it looks like a variable name, not a literal
+        if not self._is_resolvable_name(arg_text):
+            return False
+            
         arg_qname = self.ast_parser.resolver.resolve(arg_text, '', scope)
         if arg_qname and self.graph.has_node(arg_qname):
             return self.graph.nodes[arg_qname].get('is_tainted', False)
@@ -573,7 +597,7 @@ class CallGraphBuilder:
                 sink_type = sink_data.get('sink_type', 'unknown')
                 
                 # Skip incompatible source-sink pairs
-                if not self._is_compatible_source_sink_pair(source_type, sink_type):
+                if not self._is_compatible_source_sink_pair(source_type, sink_type, self._determine_vulnerability_type(sink)):
                     continue
                 
                 # Find all simple paths from source to sink
@@ -593,6 +617,8 @@ class CallGraphBuilder:
                         source_snippet = self._get_code_snippet(source)
                         detailed_taint_path.append({
                             'node_id': source,
+                            'file_path': source_data.get('file_path', ''),
+                            'function_name': source_data.get('function_name', ''),
                             'action': f"User input received from {source_type}. This is the source.",
                             'variable_name': source_var_name,
                             'code_snippet': source_snippet.get('code', ''),
@@ -680,6 +706,8 @@ class CallGraphBuilder:
                             target_snippet = self._get_code_snippet(target_node)
                             detailed_taint_path.append({
                                 'node_id': target_node,
+                                'file_path': target_node_data.get('file_path', ''),
+                                'function_name': target_node_data.get('function_name', ''),
                                 'action': action,
                                 'variable_name': var_name,
                                 'code_snippet': target_snippet.get('code', ''),
@@ -716,20 +744,31 @@ class CallGraphBuilder:
                             }
                             
                             # Extract sink details
+                            sink_file_path = sink_data.get('file_path', '')
+                            # Normalize file path from dot notation to forward slash notation
+                            if sink_file_path and '.' in sink_file_path and '/' not in sink_file_path:
+                                sink_file_path = sink_file_path.replace('.', '/')
+                            
                             sink_details = {
-                                'method': sink_data.get('method', 'unknown'),
-                                'context_variables': self._extract_template_context_variables(sink) if sink_type == 'template_rendering' else []
+                                'id': sink,
+                                'type': sink_type,
+                                'file': sink_file_path,
+                                'function': sink_data.get('function_name', ''),
+                                'method': self._extract_method_from_node(sink),
+                                'context_variables': []
                             }
                             
                             # Create flow record with enhanced information
                             flow_record = {
                                 'source': source,
                                 'source_type': source_type,
+                                'source_file': source_data.get('file_path', ''),
                                 'source_function': source_data.get('function_name', ''),
                                 'source_snippet': self._get_code_snippet(source),
                                 'source_details': source_details,
                                 'sink': sink,
                                 'sink_type': sink_type,
+                                'sink_file': sink_data.get('file_path', ''),
                                 'sink_function': sink_data.get('function_name', ''),
                                 'sink_snippet': self._get_code_snippet(sink),
                                 'sink_details': sink_details,
@@ -785,13 +824,12 @@ class CallGraphBuilder:
         
         return 'unknown'
     
-    def _extract_template_context(self, node_id: str, code_snippet: Dict[str, str]) -> Dict[str, Any]:
+    def _extract_template_context(self, node_id: str) -> Dict[str, Any]:
         """
         Extract information about template context from a render call.
         
         Args:
             node_id: The ID of the node
-            code_snippet: Code snippet dictionary
             
         Returns:
             Dictionary with template context information
@@ -801,6 +839,11 @@ class CallGraphBuilder:
             'context_variables': []
         }
         
+        # Get the code snippet for this node
+        code_snippet = self._get_code_snippet(node_id)
+        if not code_snippet:
+            return template_context
+            
         # Check the code snippet for render call patterns
         code = code_snippet.get('code', '')
         
@@ -814,10 +857,11 @@ class CallGraphBuilder:
         if context_match:
             context_dict_str = context_match.group(1)
             # Extract variable names from context dictionary
-            var_matches = re.findall(r'[\'"]([^\'"]+)[\'"]\s*:\s*([^,}]+)', context_dict_str)
+            var_matches = re.findall(r'[\'"]?(\w+)[\'"]?\s*:\s*([^,}]+)', context_dict_str)
             for var_name, var_value in var_matches:
                 template_context['context_variables'].append({
                     'name': var_name,
+                    'is_tainted': self._is_value_tainted(var_value.strip()),
                     'value': var_value.strip()
                 })
         
@@ -923,6 +967,9 @@ class CallGraphBuilder:
         
         if 'file_path' in node_data and 'start' in node_data and node_data['file_path'] != 'external':
             file_path = node_data['file_path']
+            # Normalize file path from dot notation to forward slash notation
+            if file_path and '.' in file_path and '/' not in file_path:
+                file_path = file_path.replace('.', '/')
             snippet['file_path'] = file_path
             
             start_line = node_data['start'][0] if isinstance(node_data['start'], tuple) else 0
@@ -934,6 +981,14 @@ class CallGraphBuilder:
             try:
                 with open(file_path, 'r') as f:
                     lines = f.readlines()
+                    
+                    # Ensure we have valid line numbers
+                    if start_line < 0:
+                        start_line = 0
+                    if start_line >= len(lines):
+                        return snippet  # Return empty snippet if line number is out of range
+                    
+                    end_line = min(end_line, len(lines) - 1)
                     
                     # Get context before (up to 3 lines)
                     context_start = max(0, start_line - 3)
@@ -1088,6 +1143,84 @@ class CallGraphBuilder:
         
         return recommendations 
 
+    def _calculate_path_confidence(self, path: List[str]) -> str:
+        """
+        Calculate confidence level for a taint flow path.
+        
+        Args:
+            path: List of node IDs in the taint flow path
+            
+        Returns:
+            Confidence level as string
+        """
+        if not path:
+            return 'low'
+        
+        # Start with medium confidence
+        confidence_score = 0.5
+        
+        # Increase confidence if path is short (more direct)
+        if len(path) <= 3:
+            confidence_score += 0.3
+        elif len(path) <= 5:
+            confidence_score += 0.1
+        else:
+            confidence_score -= 0.1
+        
+        # Check for explicit sanitization in the path
+        has_sanitization = False
+        for node_id in path:
+            node_data = self.graph.nodes.get(node_id, {})
+            code = node_data.get('code', '').lower()
+            if any(sanitizer in code for sanitizer in ['escape', 'clean', 'sanitize', 'validate']):
+                has_sanitization = True
+                break
+        
+        if has_sanitization:
+            confidence_score -= 0.3
+        else:
+            confidence_score += 0.2
+        
+        # Convert score to confidence level
+        if confidence_score >= 0.8:
+            return 'high'
+        elif confidence_score >= 0.5:
+            return 'medium'
+        else:
+            return 'low'
+
+    def _generate_vulnerability_description(self, source: str, sink: str) -> str:
+        """
+        Generate a human-readable description of a vulnerability.
+        
+        Args:
+            source: Source node ID
+            sink: Sink node ID
+            
+        Returns:
+            Vulnerability description
+        """
+        source_data = self.graph.nodes.get(source, {})
+        sink_data = self.graph.nodes.get(sink, {})
+        
+        source_type = source_data.get('source_type', 'user input')
+        sink_type = self._determine_vulnerability_type(sink)
+        
+        description = f"Potential {sink_type} vulnerability: "
+        description += f"User input from {source_type} flows to a {sink_type} sink "
+        
+        # Add specific details based on sink type
+        if sink_type == 'sql_injection':
+            description += "where it may be used in a SQL query without proper sanitization."
+        elif sink_type == 'xss':
+            description += "where it may be rendered in HTML without proper escaping."
+        elif sink_type == 'command_injection':
+            description += "where it may be used in a system command without proper validation."
+        else:
+            description += "without proper sanitization."
+        
+        return description
+
     def to_dict(self) -> Dict[str, List[Dict[str, Any]]]:
         """
         Convert the call graph to a dictionary for JSON serialization.
@@ -1111,6 +1244,7 @@ class CallGraphBuilder:
                 'type': node_data.get('type', 'unknown'),
                 'file_path': node_data.get('file_path', ''),
                 'function_name': node_data.get('function_name', ''),
+                'full_qualified_name': node_data.get('full_qualified_name', node_id),
                 'is_source': node_data.get('is_source', False),
                 'is_sink': node_data.get('is_sink', False),
                 'is_sanitizer': node_data.get('is_sanitizer', False),
@@ -1124,6 +1258,11 @@ class CallGraphBuilder:
                 'variable_name': node_data.get('variable_name', '')
             }
             
+            # Add line and column information if available
+            if 'start' in node_data and isinstance(node_data['start'], tuple) and len(node_data['start']) >= 2:
+                node_dict['line'] = node_data['start'][0] + 1  # Convert to 1-indexed
+                node_dict['column'] = node_data['start'][1] + 1  # Convert to 1-indexed
+            
             # Add code snippet if available
             if 'code_snippet' in node_data:
                 node_dict['code_snippet'] = node_data['code_snippet']
@@ -1135,7 +1274,7 @@ class CallGraphBuilder:
             
             nodes.append(node_dict)
         
-        # Add edges
+        # Add edges with enhanced file path metadata
         for source, target, edge_data in self.graph.edges(data=True):
             edge_dict = {
                 'source': source,
@@ -1148,15 +1287,62 @@ class CallGraphBuilder:
                 'tainted_args': edge_data.get('tainted_args', []),
                 'shared_variables': edge_data.get('shared_variables', [])
             }
+            
+            # Add file path information for source and target nodes
+            if self.graph.has_node(source):
+                source_data = self.graph.nodes[source]
+                # Normalize file path from dot notation to forward slash notation
+                source_file_path = source_data.get('file_path', '')
+                if source_file_path and '.' in source_file_path and '/' not in source_file_path:
+                    # Convert dot notation to path notation (e.g., "app.module.file.py" -> "app/module/file.py")
+                    source_file_path = source_file_path.replace('.', '/')
+                edge_dict['source_file_path'] = source_file_path
+                edge_dict['source_line'] = source_data.get('line', 0)
+                edge_dict['source_column'] = source_data.get('column', 0)
+                edge_dict['source_function'] = source_data.get('function_name', '')
+                
+                # Use start position if line/column not available
+                if edge_dict['source_line'] == 0 and 'start' in source_data:
+                    if isinstance(source_data['start'], tuple) and len(source_data['start']) >= 2:
+                        edge_dict['source_line'] = source_data['start'][0] + 1
+                        edge_dict['source_column'] = source_data['start'][1] + 1
+            
+            if self.graph.has_node(target):
+                target_data = self.graph.nodes[target]
+                # Normalize file path from dot notation to forward slash notation
+                target_file_path = target_data.get('file_path', '')
+                if target_file_path and '.' in target_file_path and '/' not in target_file_path:
+                    # Convert dot notation to path notation (e.g., "app.module.file.py" -> "app/module/file.py")
+                    target_file_path = target_file_path.replace('.', '/')
+                edge_dict['target_file_path'] = target_file_path
+                edge_dict['target_line'] = target_data.get('line', 0)
+                edge_dict['target_column'] = target_data.get('column', 0)
+                edge_dict['target_function'] = target_data.get('function_name', '')
+                
+                # Use start position if line/column not available
+                if edge_dict['target_line'] == 0 and 'start' in target_data:
+                    if isinstance(target_data['start'], tuple) and len(target_data['start']) >= 2:
+                        edge_dict['target_line'] = target_data['start'][0] + 1
+                        edge_dict['target_column'] = target_data['start'][1] + 1
+            
+            # Add edge direction for better analysis
+            edge_dict['edge_direction'] = f"{edge_dict.get('source_file_path', 'unknown')}:{edge_dict.get('source_line', 0)} -> {edge_dict.get('target_file_path', 'unknown')}:{edge_dict.get('target_line', 0)}"
+            
             edges.append(edge_dict)
         
         # Add taint flows
         taint_flows_data = self.find_taint_flows()
         for flow in taint_flows_data:
             # Extract source details
+            source_file = flow.get('source_file', '')
+            # Normalize file path from dot notation to forward slash notation
+            if source_file and '.' in source_file and '/' not in source_file:
+                source_file = source_file.replace('.', '/')
+            
             source_details = {
                 'id': flow['source'],
                 'type': flow.get('source_type', ''),
+                'file': source_file,
                 'function': flow.get('source_function', ''),
                 'method': flow.get('source_details', {}).get('method', 'unknown'),
                 'parameter_name': flow.get('source_details', {}).get('parameter_name', 'unknown')
@@ -1167,9 +1353,15 @@ class CallGraphBuilder:
                 source_details['code_snippet'] = flow['source_snippet']
             
             # Extract sink details
+            sink_file = flow.get('sink_file', '')
+            # Normalize file path from dot notation to forward slash notation
+            if sink_file and '.' in sink_file and '/' not in sink_file:
+                sink_file = sink_file.replace('.', '/')
+            
             sink_details = {
                 'id': flow['sink'],
                 'type': flow.get('sink_type', ''),
+                'file': sink_file,
                 'function': flow.get('sink_function', ''),
                 'method': flow.get('sink_details', {}).get('method', 'unknown'),
                 'context_variables': flow.get('sink_details', {}).get('context_variables', [])
@@ -1179,20 +1371,26 @@ class CallGraphBuilder:
             if 'sink_snippet' in flow and flow['sink_snippet'].get('code'):
                 sink_details['code_snippet'] = flow['sink_snippet']
             
-            # Create flow dictionary
+            # Create flow dictionary with enhanced information
             flow_dict = {
-                'id': f"flow_{len(taint_flows)}",
+                'id': flow.get('id', f"flow_{len(taint_flows)}"),
                 'vulnerability_type': flow.get('vulnerability_type', 'unknown'),
                 'confidence': flow.get('confidence', 'medium'),
                 'source': source_details,
                 'sink': sink_details,
                 'path': flow.get('path', []),
                 'taint_path': flow.get('taint_path', []),  # Include detailed taint path
+                'path_snippets': flow.get('path_snippets', []),
                 'tainted_variables': flow.get('tainted_variables', []),
                 'access_paths': flow.get('access_paths', []),
                 'is_feasible': flow.get('is_feasible', True),
                 'description': flow.get('description', ''),
-                'recommendations': flow.get('recommendations', [])
+                'recommendations': flow.get('recommendations', []),
+                'cwe_id': self._map_vulnerability_to_cwe(flow.get('vulnerability_type', 'unknown')),
+                'severity': self._calculate_severity(
+                    flow.get('vulnerability_type', 'unknown'), 
+                    flow.get('confidence', 'medium')
+                )
             }
             
             taint_flows.append(flow_dict)
@@ -1461,7 +1659,7 @@ class CallGraphBuilder:
             # Check for XSS in Django templates
             if 'views' in node_str and ('render' in node_str) and not ('escape' in node_str or 'safe' in node_str):
                 # Extract template context information
-                template_context = self._extract_template_context(node_id, code_snippet)
+                template_context = self._extract_template_context(node_id)
                 
                 # This is a view that might have XSS
                 taint_flows.append({
@@ -1591,124 +1789,125 @@ class CallGraphBuilder:
             request_param['is_direct_access'] = True
         
         return request_param
-    
-    def _extract_template_context(self, node_id: str, code_snippet: Dict[str, str]) -> Dict[str, Any]:
-        """
-        Extract information about template context from a render call.
-        
-        Args:
-            node_id: The ID of the node
-            code_snippet: Code snippet dictionary
-            
-        Returns:
-            Dictionary with template context information
-        """
-        template_context = {
-            'template_name': 'unknown',
-            'context_variables': []
-        }
-        
-        # Check the code snippet for render call patterns
-        code = code_snippet.get('code', '')
-        
-        # Look for render call with template name
-        render_match = re.search(r'render\([^,]+,[\'"]([^\'"]+)[\'"]', code)
-        if render_match:
-            template_context['template_name'] = render_match.group(1)
-        
-        # Look for context dictionary
-        context_match = re.search(r'render\([^,]+,[^,]+,\s*({[^}]+})', code)
-        if context_match:
-            context_dict_str = context_match.group(1)
-            # Extract variable names from context dictionary
-            var_matches = re.findall(r'[\'"]([^\'"]+)[\'"]\s*:\s*([^,}]+)', context_dict_str)
-            for var_name, var_value in var_matches:
-                template_context['context_variables'].append({
-                    'name': var_name,
-                    'value': var_value.strip()
-                })
-        
-        return template_context
-    
-    def _extract_command_execution_details(self, node_id: str, code_snippet: Dict[str, str]) -> Dict[str, Any]:
-        """
-        Extract information about command execution from a node.
-        
-        Args:
-            node_id: The ID of the node
-            code_snippet: Code snippet dictionary
-            
-        Returns:
-            Dictionary with command execution details
-        """
-        command_details = {
-            'function': 'unknown',
-            'command': 'unknown',
-            'shell': False,
-            'uses_user_input': False
-        }
-        
-        # Check the code snippet for command execution patterns
-        code = code_snippet.get('code', '')
-        
-        # Look for subprocess.check_output
-        check_output_match = re.search(r'subprocess\.check_output\(([^)]+)\)', code)
-        if check_output_match:
-            command_details['function'] = 'subprocess.check_output'
-            command_details['command'] = check_output_match.group(1).strip()
-            command_details['shell'] = True  # subprocess.check_output always uses shell
-            command_details['uses_user_input'] = any(param in command_details['command'] for param in ['request.', 'form.', 'GET', 'POST'])
-        
-        # Look for os.system
-        system_match = re.search(r'os\.system\(([^)]+)\)', code)
-        if system_match:
-            command_details['function'] = 'os.system'
-            command_details['command'] = system_match.group(1).strip()
-            command_details['shell'] = True  # os.system always uses shell
-            command_details['uses_user_input'] = any(param in command_details['command'] for param in ['request.', 'form.', 'GET', 'POST'])
-        
-        # Look for subprocess.Popen
-        popen_match = re.search(r'subprocess\.Popen\(([^)]+)\)', code)
-        if popen_match:
-            command_details['function'] = 'subprocess.Popen'
-            command_details['command'] = popen_match.group(1).strip()
-            command_details['shell'] = 'shell=True' in command_details['command']
-            command_details['uses_user_input'] = any(param in command_details['command'] for param in ['request.', 'form.', 'GET', 'POST'])
-        
-        return command_details
-    
-    def _extract_file_operation_details(self, node_id: str, code_snippet: Dict[str, str]) -> Dict[str, Any]:
-        """
-        Extract information about file operations from a node.
-        
-        Args:
-            node_id: The ID of the node
-            code_snippet: Code snippet dictionary
-            
-        Returns:
-            Dictionary with file operation details
-        """
-        file_details = {
-            'function': 'unknown',
-            'path': 'unknown',
-            'mode': 'unknown',
-            'uses_user_input': False
-        }
-        
-        # Check the code snippet for file operation patterns
-        code = code_snippet.get('code', '')
-        
-        # Look for open() calls
-        open_match = re.search(r'open\(([^,)]+)(?:,\s*[\'"]([^\'"]+)[\'"])?\)', code)
-        if open_match:
-            file_details['function'] = 'open'
-            file_details['path'] = open_match.group(1).strip()
-            file_details['mode'] = open_match.group(2) if open_match.group(2) else 'r'
-            file_details['uses_user_input'] = any(param in file_details['path'] for param in ['request.', 'form.', 'GET', 'POST'])
-        
-        return file_details
 
-    def _check_implicit_taint_propagation(self, source_node: str, target_node: str, tainted_vars: Dict[str, Dict]) -> bool:
+    def _map_vulnerability_to_cwe(self, vuln_type: str) -> str:
+        """
+        Maps a vulnerability type string to its corresponding CWE identifier.
+        
+        Args:
+            vuln_type: The type of vulnerability (e.g., 'sql_injection')
+            
+        Returns:
+            A string with the CWE identifier (e.g., 'CWE-89')
+        """
+        cwe_mapping = {
+            'sql_injection': 'CWE-89',
+            'xss': 'CWE-79',
+            'command_injection': 'CWE-78',
+            'path_traversal': 'CWE-22',
+            'deserialization': 'CWE-502',
+            'csrf': 'CWE-352',
+            'ssrf': 'CWE-918',
+            'open_redirect': 'CWE-601',
+            'authentication': 'CWE-287',
+            'authorization': 'CWE-285',
+            'insecure_direct_object_reference': 'CWE-639',
+            'insecure_cryptography': 'CWE-327',
+            'information_disclosure': 'CWE-200',
+            'insecure_deserialization': 'CWE-502',
+            'xml_external_entity': 'CWE-611',
+            'denial_of_service': 'CWE-400',
+            'race_condition': 'CWE-362',
+            'memory_corruption': 'CWE-119'
+        }
+        
+        return cwe_mapping.get(vuln_type.lower(), 'CWE-1035')  # Default to CWE-1035 (Vulnerable Code)
+    
+    def _calculate_severity(self, vuln_type: str, confidence: str) -> str:
+        """
+        Calculates a simplified severity level based on vulnerability type and confidence.
+
+        Args:
+            vuln_type: The type of vulnerability.
+            confidence: The confidence level ('high', 'medium', 'low').
+
+        Returns:
+            A string representing the severity ('critical', 'high', 'medium', 'low').
+        """
+        # High-severity vulnerabilities
+        high_severity_vulns = ['sql_injection', 'command_injection', 'deserialization', 'insecure_deserialization']
+        
+        # Medium-severity vulnerabilities
+        medium_severity_vulns = ['xss', 'path_traversal', 'csrf', 'ssrf', 'open_redirect', 'authentication', 'authorization']
+        
+        if vuln_type.lower() in high_severity_vulns:
+            if confidence.lower() == 'high':
+                return 'critical'
+            else:
+                return 'high'
+        elif vuln_type.lower() in medium_severity_vulns:
+            if confidence.lower() == 'high':
+                return 'high'
+            else:
+                return 'medium'
+        else:
+            if confidence.lower() == 'high':
+                return 'medium'
+            else:
+                return 'low'
+
+    def _is_compatible_source_sink_pair(self, source_type: str, sink_type: str, vuln_type: str) -> bool:
+        """
+        Checks if a given source-sink pair is compatible for taint analysis
+        based on the known vulnerability type.
+
+        Args:
+            source_type: The type of the data source.
+            sink_type: The type of the data sink.
+            vuln_type: The type of vulnerability being checked.
+
+        Returns:
+            True if the source-sink pair is compatible, False otherwise.
+        """
+        # SQL injection: HTTP parameters to raw SQL queries
+        if vuln_type == 'sql_injection':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter', 'user_input (implicit)', 'django_view_parameter'] and \
+               sink_type in ['raw', 'execute', 'sql_operation']:
+                return True
+        
+        # XSS: HTTP parameters to template rendering
+        elif vuln_type == 'xss':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter', 'user_input (implicit)', 'django_view_parameter'] and \
+               sink_type in ['render', 'template_rendering', 'html_output']:
+                return True
+        
+        # Path traversal: HTTP parameters to file operations
+        elif vuln_type == 'path_traversal':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter', 'user_input (implicit)', 'django_view_parameter'] and \
+               sink_type in ['file_operation', 'open', 'file_access']:
+                return True
+        
+        # Command injection: HTTP parameters to command execution
+        elif vuln_type == 'command_injection':
+            if source_type in ['http_parameter', 'http_get_parameter', 'http_post_parameter', 'user_input (implicit)', 'django_view_parameter'] and \
+               sink_type in ['command_execution', 'system', 'exec', 'subprocess']:
+                return True
+                
+        # If source or sink type is unknown, allow the pair by default
+        if source_type == 'unknown' or sink_type == 'unknown' or vuln_type == 'unknown':
+            return True
+            
+        # If no specific rules match but both source and sink are defined, be conservative
+        if source_type and sink_type and vuln_type:
+            # Check for generic patterns
+            if ('user_input' in source_type or 'parameter' in source_type) and \
+               ('execution' in sink_type or 'render' in sink_type or 'query' in sink_type):
+                return True
+        
+        # Default to allowing the pair to avoid missing potential vulnerabilities
+        return True
+
+    def _check_implicit_taint_propagation(self, source_node: str, target_node: str, tainted_vars: Dict[str, Dict[str, Any]]) -> bool:
         """
         Check for implicit taint propagation between nodes that isn't captured by explicit edges.
         
@@ -1723,520 +1922,501 @@ class CallGraphBuilder:
         source_data = self.graph.nodes[source_node]
         target_data = self.graph.nodes[target_node]
         
-        # Check for variable usage overlap
-        source_vars_used = source_data.get('variables_used', set())
-        target_vars_used = target_data.get('variables_used', set())
-        
-        # Check if any tainted variable is used in both nodes
-        for var_name in tainted_vars:
-            if var_name in source_vars_used and var_name in target_vars_used:
-                return True
-        
-        # Check for framework-specific patterns (e.g., Django request handling)
-        if source_data.get('type') == 'request_handler' and target_data.get('type') == 'template_render':
-            return True
-            
-        # Check for parameter passing in function calls
-        if source_data.get('type') == 'function_call' and target_data.get('type') == 'function_definition':
-            # Check if any tainted variable is passed as an argument
-            args = source_data.get('arguments', [])
-            params = target_data.get('parameters', [])
-            
-            for var_name in tainted_vars:
-                for arg in args:
-                    if var_name in arg:
+        # Case 1: Variable assignment
+        if target_data.get('type') == 'assignment':
+            # Check if any tainted variable is used in the right-hand side of the assignment
+            target_text = target_data.get('text', '')
+            for var_name, taint_info in tainted_vars.items():
+                if var_name in target_text:
+                    # Extract the variable being assigned to
+                    var_match = re.search(r'([a-zA-Z_][a-zA-Z0-9_]*)\s*=', target_text)
+                    if var_match:
+                        new_var = var_match.group(1)
+                        # Mark the edge as propagating taint
+                        edge_data = self.graph.get_edge_data(source_node, target_node) or {}
+                        edge_data['taint_propagated'] = True
+                        edge_data['variable_name'] = new_var
+                        self.graph.add_edge(source_node, target_node, **edge_data)
+                        
+                        # Mark the target node as tainted
+                        self.graph.nodes[target_node]['is_tainted'] = True
+                        self.graph.nodes[target_node]['taint_source'] = taint_info['source']
+                        
+                        # Update tainted variables dictionary
+                        tainted_vars[new_var] = {
+                            'source': taint_info['source'],
+                            'access_path': [new_var],
+                            'taint_type': taint_info['taint_type']
+                        }
                         return True
         
-        return False
-        
-    def _is_compatible_source_sink_pair(self, source_type: str, sink_type: str) -> bool:
-        """
-        Check if a source-sink pair is compatible for taint analysis.
-        
-        Args:
-            source_type: Type of the source
-            sink_type: Type of the sink
-            
-        Returns:
-            True if the pair is compatible, False otherwise
-        """
-        # All sources are compatible with all sinks for now
-        # In a more sophisticated analysis, we might want to be more selective
-        return True
-    
-    def _check_path_feasibility(self, path: List[str]) -> bool:
-        """
-        Check if a path is feasible by analyzing constraints.
-        
-        Args:
-            path: List of node IDs in the path
-            
-        Returns:
-            True if the path is feasible, False otherwise
-        """
-        # This is a simplified feasibility check
-        # In a real implementation, we would use constraint solving
-        
-        # Check for contradictory conditions along the path
-        conditions = {}
-        
-        for node_id in path:
-            node_data = self.graph.nodes[node_id]
-            
-            # Check for conditions in the node
-            if 'condition' in node_data:
-                condition = node_data['condition']
-                var_name = condition.get('variable', '')
-                
-                if var_name:
-                    # Check if we have a contradictory condition
-                    if var_name in conditions:
-                        prev_value = conditions[var_name]
-                        curr_value = condition.get('value')
+        # Case 2: Function call with tainted variable as argument
+        if target_data.get('type') == 'call':
+            args = target_data.get('arguments', [])
+            for var_name, taint_info in tainted_vars.items():
+                for arg in args:
+                    if isinstance(arg, str) and var_name in arg:
+                        # Mark the edge as propagating taint
+                        edge_data = self.graph.get_edge_data(source_node, target_node) or {}
+                        edge_data['taint_propagated'] = True
+                        self.graph.add_edge(source_node, target_node, **edge_data)
                         
-                        # If values contradict, path is infeasible
-                        if prev_value != curr_value:
-                            return False
+                        # Mark the target node as receiving tainted input
+                        self.graph.nodes[target_node]['receives_tainted_input'] = True
+                        
+                        # If the call is a sink, mark it as vulnerable
+                        if self.graph.nodes[target_node].get('is_sink', False):
+                            self.graph.nodes[target_node]['is_vulnerable'] = True
+                            
+                        return True
+        
+        # Case 3: Field access or method call on tainted object
+        for var_name, taint_info in tainted_vars.items():
+            target_text = target_data.get('text', '')
+            if target_text and target_text.startswith(f"{var_name}."):
+                # Extract field or method name
+                field_match = re.search(rf'{re.escape(var_name)}\.([a-zA-Z_][a-zA-Z0-9_]*)', target_text)
+                if field_match:
+                    field_name = field_match.group(1)
                     
-                    # Store the condition
-                    conditions[var_name] = condition.get('value')
+                    # Mark the edge as propagating taint
+                    edge_data = self.graph.get_edge_data(source_node, target_node) or {}
+                    edge_data['taint_propagated'] = True
+                    edge_data['field_access'] = True
+                    edge_data['field_name'] = field_name
+                    self.graph.add_edge(source_node, target_node, **edge_data)
+                    
+                    # Mark the target node as tainted
+                    self.graph.nodes[target_node]['is_tainted'] = True
+                    self.graph.nodes[target_node]['taint_source'] = taint_info['source']
+                    
+                    # Update access path for this tainted data
+                    new_access_path = taint_info['access_path'] + [field_name]
+                    tainted_vars[f"{var_name}.{field_name}"] = {
+                        'source': taint_info['source'],
+                        'access_path': new_access_path,
+                        'taint_type': taint_info['taint_type']
+                    }
+                    
+                    return True
+                    
+        # Case 4: String operations involving tainted data
+        if target_data.get('type') in ['binary_expression', 'string_concatenation']:
+            target_text = target_data.get('text', '')
+            for var_name, taint_info in tainted_vars.items():
+                if var_name in target_text:
+                    # Mark the edge as propagating taint
+                    edge_data = self.graph.get_edge_data(source_node, target_node) or {}
+                    edge_data['taint_propagated'] = True
+                    self.graph.add_edge(source_node, target_node, **edge_data)
+                    
+                    # Mark the target node as tainted
+                    self.graph.nodes[target_node]['is_tainted'] = True
+                    self.graph.nodes[target_node]['taint_source'] = taint_info['source']
+                    
+                    return True
         
-        # By default, assume the path is feasible
-        return True
-    
-    def _calculate_path_confidence(self, path: List[str]) -> str:
+        # No implicit taint propagation detected
+        return False
+
+    def _is_resolvable_name(self, text: str) -> bool:
         """
-        Calculate confidence level for a tainted path.
+        Check if a text string represents a resolvable name (variable, function, etc.)
+        and not a literal value or complex expression.
         
         Args:
-            path: List of node IDs in the path
+            text: The text to check
             
         Returns:
-            Confidence level (high, medium, low)
+            True if the text looks like a resolvable name, False for literals
         """
-        # Check if path contains sanitizers
-        has_sanitizer = any(self.graph.nodes[node].get('is_sanitizer', False) for node in path)
+        if not text or not isinstance(text, str):
+            return False
         
-        # Check if path contains validators
-        has_validator = any(self.graph.nodes[node].get('is_validator', False) for node in path)
+        text = text.strip()
         
-        # Check path length
-        path_length = len(path)
+        # Skip empty strings
+        if not text:
+            return False
         
-        if has_sanitizer:
-            return "low"  # Sanitizer might prevent the vulnerability
-        elif has_validator:
-            return "medium"  # Validator might prevent the vulnerability
-        elif path_length <= 3:
-            return "high"  # Short path, high confidence
-        elif path_length <= 6:
-            return "medium"  # Medium path, medium confidence
-        else:
-            return "low"  # Long path, low confidence
-    
-    def _generate_vulnerability_description(self, source: str, sink: str) -> str:
-        """
-        Generate a description of the vulnerability.
+        # Skip string literals (quoted strings)
+        if (text.startswith('"') and text.endswith('"')) or \
+           (text.startswith("'") and text.endswith("'")):
+            return False
         
-        Args:
-            source: Source node ID
-            sink: Sink node ID
-            
-        Returns:
-            Vulnerability description
-        """
-        source_name = self.graph.nodes[source].get('function_name', '')
-        sink_name = self.graph.nodes[sink].get('function_name', '')
-        vuln_type = self._determine_vulnerability_type(sink)
-        
-        if vuln_type == "sql_injection":
-            return (f"A potential SQL injection vulnerability was detected. "
-                   f"User input from {source_name} is used in a SQL operation {sink_name} "
-                   f"without proper sanitization. This could allow an attacker to execute "
-                   f"arbitrary SQL commands on the database.")
-        elif vuln_type == "command_injection":
-            return (f"A potential command injection vulnerability was detected. "
-                   f"User input from {source_name} is used in a command execution function {sink_name} "
-                   f"without proper validation. This could allow an attacker to execute "
-                   f"arbitrary system commands on the server.")
-        elif vuln_type == "xss":
-            return (f"A potential cross-site scripting (XSS) vulnerability was detected. "
-                   f"User input from {source_name} is rendered in {sink_name} without proper escaping. "
-                   f"This could allow an attacker to inject malicious scripts that execute in users' browsers.")
-        elif vuln_type == "path_traversal":
-            return (f"A potential path traversal vulnerability was detected. "
-                   f"User input from {source_name} is used in a file operation {sink_name} "
-                   f"without proper path validation. This could allow an attacker to access "
-                   f"files outside the intended directory.")
-        elif vuln_type == "deserialization":
-            return (f"A potential insecure deserialization vulnerability was detected. "
-                   f"User input from {source_name} is deserialized in {sink_name} without proper validation. "
-                   f"This could allow an attacker to execute arbitrary code or manipulate application logic.")
-        else:
-            return (f"A potential security vulnerability was detected. "
-                   f"User input from {source_name} flows to {sink_name} without proper validation or sanitization.")
-    
-    def _generate_fix_recommendations(self, vuln_type: str) -> List[Dict[str, str]]:
-        """
-        Generate recommendations for fixing a vulnerability.
-        
-        Args:
-            vuln_type: Type of vulnerability
-            
-        Returns:
-            List of recommendations
-        """
-        recommendations = []
-        
-        if vuln_type == "sql_injection":
-            recommendations = [
-                "Use parameterized queries or prepared statements instead of string concatenation",
-                "Use an ORM (Object-Relational Mapping) library that handles SQL escaping automatically",
-                "Apply input validation to reject potentially malicious input",
-                "Use database-specific escaping functions if parameterized queries are not possible"
-            ]
-        elif vuln_type == "command_injection":
-            recommendations = [
-                "Avoid using shell=True with subprocess functions",
-                "Use subprocess.run with a list of arguments instead of a shell string",
-                "Validate and sanitize all user input before using it in command execution",
-                "Use a library that provides safe command execution functions",
-                "Consider alternatives to command execution, such as using Python libraries directly"
-            ]
-        elif vuln_type == "xss":
-            recommendations = [
-                "Use template auto-escaping features (Django templates escape by default)",
-                "Explicitly escape user input before rendering with functions like escape() or html.escape()",
-                "Use Content-Security-Policy headers to mitigate XSS attacks",
-                "Validate user input to reject potentially malicious content",
-                "Use safe HTML sanitization libraries like bleach"
-            ]
-        elif vuln_type == "path_traversal":
-            recommendations = [
-                "Use os.path.abspath() and os.path.normpath() to normalize paths",
-                "Validate file paths against a whitelist of allowed directories",
-                "Use os.path.join() to safely construct file paths",
-                "Check that the normalized path is within the intended directory",
-                "Consider using a file access abstraction layer instead of direct file operations"
-            ]
-        elif vuln_type == "deserialization":
-            recommendations = [
-                "Avoid using pickle or other insecure serialization formats for untrusted data",
-                "Use safe serialization formats like JSON with strict parsing",
-                "Implement integrity checking (e.g., HMAC) to verify data hasn't been tampered with",
-                "Consider using serialization libraries with security features"
-            ]
-        else:
-            recommendations = [
-                "Validate and sanitize all user input",
-                "Implement proper input validation and output encoding",
-                "Follow the principle of least privilege",
-                "Use security libraries and frameworks that handle common security issues"
-            ]
-        
-        return recommendations
-    
-    def _integrate_semgrep_findings(self, taint_flows: List[Dict[str, Any]]):
-        """
-        Integrate Semgrep findings into the taint flows.
-        Enhanced to include actual code snippets and better variable tracking.
-        
-        Args:
-            taint_flows: List of taint flows
-        """
-        # Check if semgrep_results.json exists, if not run Semgrep
-        if not os.path.exists('semgrep_results.json'):
-            try:
-                # Try to import the SemgrepScanner
-                from backend.scanner.scanners.semgrep_scanner import SemgrepScanner
-                
-                # Get the app path from the first node in the graph that has a file_path
-                app_path = None
-                for node_id, node_data in self.graph.nodes(data=True):
-                    if 'file_path' in node_data and node_data['file_path'] != 'external':
-                        file_path = node_data['file_path']
-                        # Extract the app directory from the file path
-                        parts = file_path.split(os.sep)
-                        if len(parts) >= 2:
-                            # Find the app directory (e.g., 'vulnerable-django-app')
-                            for i, part in enumerate(parts):
-                                if part.endswith('-app') or 'django' in part.lower():
-                                    app_path = os.sep.join(parts[:i+1])
-                            break
-                
-                # If we couldn't find an app path, use the current directory
-                if not app_path:
-                    app_path = os.getcwd()
-                
-                logger.info(f"Running Semgrep scan on {app_path}")
-                
-                # Create scanner and run scan
-                scanner = SemgrepScanner()
-                scanner.scan(app_path)
-                
-                # Check if semgrep_results.json was created
-                if not os.path.exists('semgrep_results.json'):
-                    logger.warning("Semgrep scan did not produce results file")
-                    return
-            except ImportError:
-                logger.warning("Semgrep scanner not available, skipping integration")
-                return
-            except Exception as e:
-                logger.error(f"Error running Semgrep scan: {str(e)}")
-                return
-        
+        # Skip numeric literals
         try:
-            with open('semgrep_results.json', 'r') as f:
-                semgrep_results = json.load(f)
-                
-            if not semgrep_results or 'results' not in semgrep_results:
-                return
-                
-            semgrep_findings = []
-            
-            # Process Semgrep results
-            for result in semgrep_results.get('results', []):
-                check_id = result.get('check_id', '')
-                path = result.get('path', '')
-                start_line = result.get('start', {}).get('line', 0)
-                end_line = result.get('end', {}).get('line', 0)
-                message = result.get('extra', {}).get('message', '')
-                
-                # Get actual code from the file
-                code_snippet = ""
-                if os.path.exists(path):
-                    try:
-                        with open(path, 'r') as f:
-                            file_lines = f.readlines()
-                            if start_line <= len(file_lines):
-                                # Get a few lines before and after for context
-                                start_idx = max(0, start_line - 3)
-                                end_idx = min(len(file_lines), end_line + 2)
-                                code_snippet = ''.join(file_lines[start_idx:end_idx])
-                    except Exception as e:
-                        logger.warning(f"Could not read file {path}: {str(e)}")
-                        code_snippet = result.get('extra', {}).get('lines', '')
-                else:
-                    code_snippet = result.get('extra', {}).get('lines', '')
-                
-                # Map Semgrep rule to vulnerability type
-                vuln_type = 'UNKNOWN'
-                if 'sql' in check_id.lower() or 'sqli' in check_id.lower():
-                    vuln_type = 'SQL_INJECTION'
-                elif 'xss' in check_id.lower():
-                    vuln_type = 'XSS'
-                elif 'csrf' in check_id.lower():
-                    vuln_type = 'CSRF'
-                elif 'command' in check_id.lower() or 'cmd' in check_id.lower() or 'shell' in check_id.lower() or 'subprocess' in check_id.lower():
-                    vuln_type = 'COMMAND_INJECTION'
-                elif 'path' in check_id.lower() and 'traversal' in check_id.lower():
-                    vuln_type = 'PATH_TRAVERSAL'
-                elif 'ssrf' in check_id.lower():
-                    vuln_type = 'SSRF'
-                elif 'open-redirect' in check_id.lower() or 'redirect' in check_id.lower():
-                    vuln_type = 'OPEN_REDIRECT'
-                
-                # Extract variable names from code
-                var_match = re.search(r'([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*request\.(GET|POST)\.get', code_snippet)
-                variable_name = var_match.group(1) if var_match else ''
-                
-                # Extract parameter name if available
-                param_match = re.search(r'get\([\'"]([^\'"]+)[\'"]', code_snippet)
-                param_name = param_match.group(1) if param_match else ''
-                
-                # Create taint path with source, sink, and any intermediate steps
-                taint_path = []
-                
-                # Add source step
-                source_step = {
-                    'node_id': f"semgrep_{check_id}_source",
-                    'action': f"Source: User input from {'request parameter' if param_name else 'user input'}",
-                    'variable_name': variable_name,
-                    'parameter_name': param_name,
-                    'code_snippet': code_snippet,
-                    'file_path': path,
-                    'line': start_line
-                }
-                taint_path.append(source_step)
-                
-                # Add intermediate steps based on vulnerability type
-                if vuln_type == 'SQL_INJECTION':
-                    # Look for SQL query construction
-                    sql_match = re.search(r'([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*.*raw\(.*\+\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\+', code_snippet)
-                    if sql_match:
-                        query_var = sql_match.group(1)
-                        tainted_var = sql_match.group(2)
-                        
-                        sql_step = {
-                            'node_id': f"semgrep_{check_id}_intermediate",
-                            'action': f"SQL query constructed with tainted variable '{tainted_var}'",
-                            'variable_name': query_var,
-                            'code_snippet': code_snippet,
-                            'file_path': path,
-                            'line': start_line + 1
-                        }
-                        taint_path.append(sql_step)
-                
-                elif vuln_type == 'COMMAND_INJECTION':
-                    # Look for command construction
-                    cmd_match = re.search(r'subprocess\.(?:check_output|call|Popen)\(([^)]+)\)', code_snippet)
-                    if cmd_match:
-                        cmd_args = cmd_match.group(1)
-                        
-                        cmd_step = {
-                            'node_id': f"semgrep_{check_id}_intermediate",
-                            'action': f"Command constructed with potentially tainted input: {cmd_args}",
-                            'variable_name': variable_name,
-                            'code_snippet': code_snippet,
-                            'file_path': path,
-                            'line': start_line + 1
-                        }
-                        taint_path.append(cmd_step)
-                
-                # Add sink step
-                sink_step = {
-                    'node_id': f"semgrep_{check_id}_sink",
-                    'action': f"Sink: Tainted data used in {vuln_type.lower().replace('_', ' ')}",
-                    'variable_name': variable_name,
-                    'code_snippet': code_snippet,
-                    'file_path': path,
-                    'line': end_line
-                }
-                taint_path.append(sink_step)
-                
-                # Extract source and sink details
-                source_details = {
-                    'method': var_match.group(2) if var_match else 'unknown',
-                    'parameter_name': param_name if param_name else 'unknown'
-                }
-                
-                sink_details = {
-                    'method': 'unknown',
-                    'context_variables': []
-                }
-                
-                # For XSS, extract template context variables
-                if vuln_type == 'XSS':
-                    context_match = re.search(r'render\([^,]+,[^,]+,\s*({[^}]+})', code_snippet)
-                    if context_match:
-                        context_str = context_match.group(1)
-                        var_matches = re.findall(r'[\'"]?(\w+)[\'"]?\s*:\s*([^,}]+)', context_str)
-                        for name, value in var_matches:
-                            is_tainted = variable_name in value if variable_name else False
-                            sink_details['context_variables'].append({
-                                'name': name,
-                                'is_tainted': is_tainted,
-                                'value': value.strip()
-                            })
-                
-                # Create a taint flow for this Semgrep finding
-                semgrep_flow = {
-                    'source': f"semgrep_{check_id}_source",
-                    'source_type': 'semgrep_finding',
-                    'source_function': check_id,
-                    'source_snippet': {
-                        'code': code_snippet,
-                        'file_path': path,
-                        'start_line': start_line
-                    },
-                    'source_details': source_details,
-                    'sink': f"semgrep_{check_id}_sink",
-                    'sink_type': 'semgrep_finding',
-                    'sink_function': check_id,
-                    'sink_snippet': {
-                        'code': code_snippet,
-                        'file_path': path,
-                        'end_line': end_line
-                    },
-                    'sink_details': sink_details,
-                    'path': [f"semgrep_{check_id}"],
-                    'taint_path': taint_path,
-                    'path_snippets': [{
-                        'node_id': f"semgrep_{check_id}",
-                        'snippet': {
-                            'code': code_snippet,
-                            'file_path': path,
-                            'start_line': start_line,
-                            'end_line': end_line
-                        },
-                        'node_type': 'semgrep_finding',
-                        'function_name': check_id,
-                        'is_source': True,
-                        'is_sink': True,
-                        'code': code_snippet,
-                        'context_before': '',
-                        'context_after': ''
-                    }],
-                    'length': 1,
-                    'tainted_variables': [variable_name] if variable_name else [],
-                    'access_paths': [],
-                    'vulnerability_type': vuln_type,
-                    'confidence': 'MEDIUM',
-                    'description': message,
-                    'recommendations': self._generate_fix_recommendations(vuln_type),
-                    'is_feasible': True
-                }
-                
-                semgrep_findings.append(semgrep_flow)
-            
-            # Add Semgrep findings to taint flows
-            taint_flows.extend(semgrep_findings)
-            
-            logger.info(f"Found {len(semgrep_findings)} Semgrep findings to integrate")
-                
-        except Exception as e:
-            logger.error(f"Error integrating Semgrep findings: {str(e)}")
-            traceback.print_exc()
-    
-    def _extract_method_from_node(self, node_id: str) -> str:
-        """Extract method name from node data or code snippet."""
-        node_data = self.graph.nodes[node_id]
-        code = self._get_code_snippet(node_id).get('code', '')
+            float(text)
+            return False
+        except ValueError:
+            pass
         
-        # Look for common patterns like request.GET.get or request.POST.get
-        method_match = re.search(r'request\.(GET|POST|COOKIES|FILES)\.get', code)
-        if method_match:
-            return f"request.{method_match.group(1)}.get"
+        # Skip expressions that start with parentheses (likely function calls or tuples)
+        if text.startswith('(') and text.endswith(')'):
+            return False
         
-        return node_data.get('function_name', 'unknown')
-    
-    def _extract_param_from_node(self, node_id: str) -> str:
-        """Extract parameter name from node data or code snippet."""
-        code = self._get_code_snippet(node_id).get('code', '')
+        # Skip expressions that start with brackets (lists, dicts)
+        if text.startswith('[') and text.endswith(']'):
+            return False
         
-        # Look for parameter in get() call
-        param_match = re.search(r'get\([\'"]([^\'"]+)[\'"]', code)
-        if param_match:
-            return param_match.group(1)
+        if text.startswith('{') and text.endswith('}'):
+            return False
         
-        return 'unknown'
-    
-    def _extract_template_context_variables(self, node_id: str) -> List[Dict[str, Any]]:
-        """Extract template context variables from a render call."""
-        code = self._get_code_snippet(node_id).get('code', '')
-        context_vars = []
+        # Skip obvious literals like True, False, None
+        if text in ('True', 'False', 'None'):
+            return False
         
-        # Look for render call with context dictionary
-        context_match = re.search(r'render\([^,]+,[^,]+,\s*({[^}]+})', code)
-        if context_match:
-            context_str = context_match.group(1)
-            # Extract variable names and values from context dictionary
-            var_matches = re.findall(r'[\'"]?(\w+)[\'"]?\s*:\s*([^,}]+)', context_str)
-            for name, value in var_matches:
-                context_vars.append({
-                    'name': name,
-                    'is_tainted': self._is_value_tainted(value.strip()),
-                    'value': value.strip()
-                })
+        # Skip expressions with complex operators
+        if any(op in text for op in ['+', '-', '*', '/', '%', '==', '!=', '<', '>', '<=', '>=']):
+            return False
         
-        return context_vars
+        # Must start with letter or underscore (valid Python identifier start)
+        if not (text[0].isalpha() or text[0] == '_'):
+            return False
+        
+        # Check if it's a valid Python identifier pattern (allowing dots for attributes)
+        import re
+        if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$', text):
+            return False
+        
+        return True
     
     def _is_value_tainted(self, value: str) -> bool:
-        """Check if a value expression contains any tainted variables."""
-        for node_id in self.graph.nodes():
-            node_data = self.graph.nodes[node_id]
+        """
+        Check if a value is tainted by looking for variables that are known to be tainted.
+        
+        Args:
+            value: The value to check
+            
+        Returns:
+            True if the value is tainted, False otherwise
+        """
+        # Simple check for now - look for variable names in the graph that are marked as tainted
+        for node_id, node_data in self.graph.nodes(data=True):
             if node_data.get('is_tainted', False) and 'variable_name' in node_data:
                 var_name = node_data['variable_name']
                 if var_name and var_name in value:
                     return True
+        
+        # Check for common patterns that might indicate tainted data
+        if any(pattern in value for pattern in ['request.', 'form.', 'GET', 'POST', 'user_input', 'params']):
+            return True
+            
         return False
+
+    def _check_path_feasibility(self, path: List[str]) -> bool:
+        """
+        Checks if a given path is feasible based on control flow constraints.
+        This is a simplified check that doesn't use a constraint solver.
+
+        Args:
+            path: A list of node IDs representing the path.
+
+        Returns:
+            True if the path is considered feasible, False otherwise.
+        """
+        # If path is too short, it's trivially feasible
+        if len(path) <= 1:
+            return True
+            
+        # For now, we'll assume all paths are feasible
+        # In a more advanced implementation, we would:
+        # 1. Extract control flow constraints along the path
+        # 2. Check if the constraints are contradictory
+        # 3. Use a constraint solver to determine feasibility
+        
+        # Check if we have CFG information for any of the files involved
+        file_paths = set()
+        for node_id in path:
+            if node_id in self.graph.nodes and 'file_path' in self.graph.nodes[node_id]:
+                file_paths.add(self.graph.nodes[node_id]['file_path'])
+        
+        # If we don't have CFG information for any of the files, assume feasible
+        if not any(file_path in self.control_flow_graphs for file_path in file_paths):
+            return True
+            
+        # Simple heuristic: check for contradictory conditions in the path
+        # This is a very simplified approach
+        conditions = []
+        for i in range(len(path) - 1):
+            source_node = path[i]
+            target_node = path[i+1]
+            
+            # Check if there's an edge between these nodes
+            if self.graph.has_edge(source_node, target_node):
+                edge_data = self.graph.get_edge_data(source_node, target_node)
+                if edge_data.get('condition'):
+                    condition = edge_data['condition']
+                    if edge_data.get('branch') == 'false':
+                        # Negate the condition for false branches
+                        condition = f"not ({condition})"
+                    conditions.append(condition)
+        
+        # If we have conditions, check for simple contradictions
+        # This is a very simplified approach
+        for i in range(len(conditions)):
+            for j in range(i + 1, len(conditions)):
+                if self._are_conditions_contradictory(conditions[i], conditions[j]):
+                    return False
+        
+        # If no contradictions found, assume feasible
+        return True
+
+    def _are_conditions_contradictory(self, cond1: str, cond2: str) -> bool:
+        """
+        Simple check for contradictory conditions.
+        
+        Args:
+            cond1: First condition string
+            cond2: Second condition string
+            
+        Returns:
+            True if the conditions are contradictory, False otherwise
+        """
+        # Simple case: direct negation
+        if cond1 == f"not ({cond2})" or cond2 == f"not ({cond1})":
+            return True
+            
+        # Simple case: x > 0 and x <= 0
+        opposites = {
+            '>': '<=',
+            '<': '>=',
+            '>=': '<',
+            '<=': '>',
+            '==': '!=',
+            '!=': '=='
+        }
+        
+        # Very simple parsing for comparison expressions
+        for op1, op2 in opposites.items():
+            if op1 in cond1 and op2 in cond2:
+                # Extract variable name and value
+                parts1 = cond1.split(op1)
+                parts2 = cond2.split(op2)
+                
+                if len(parts1) == 2 and len(parts2) == 2:
+                    var1 = parts1[0].strip()
+                    var2 = parts2[0].strip()
+                    
+                    if var1 == var2:
+                        val1 = parts1[1].strip()
+                        val2 = parts2[1].strip()
+                        
+                        if val1 == val2:
+                            return True
+        
+        return False
+
+    def _integrate_semgrep_findings(self, taint_flows: List[Dict[str, Any]]) -> None:
+        """
+        Integrates findings from Semgrep security scanner into the taint flows.
+        
+        Args:
+            taint_flows: List of taint flow dictionaries to enrich with Semgrep findings
+        """
+        try:
+            # Check if semgrep results file exists in common locations
+            semgrep_results_path = None
+            possible_paths = [
+                'semgrep_results.json',
+                'output/semgrep_results.json',
+                '../semgrep_results.json',
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), 'semgrep_results.json')
+            ]
+            
+            for path in possible_paths:
+                if os.path.exists(path):
+                    semgrep_results_path = path
+                    break
+                    
+            if not semgrep_results_path:
+                logger.warning("No Semgrep results file found. Skipping integration of Semgrep findings.")
+                return
+                
+            # Load Semgrep results
+            with open(semgrep_results_path, 'r') as f:
+                semgrep_data = json.load(f)
+                
+            # Extract findings
+            findings = semgrep_data.get('results', [])
+            if not findings:
+                logger.info("No Semgrep findings to integrate.")
+                return
+                
+            logger.info(f"Integrating {len(findings)} Semgrep findings into taint flows...")
+            
+            # Map file paths to node IDs for faster lookup
+            file_to_nodes = {}
+            for node_id, data in self.graph.nodes(data=True):
+                if 'file_path' in data and data['file_path'] != 'external':
+                    file_path = data['file_path']
+                    if file_path not in file_to_nodes:
+                        file_to_nodes[file_path] = []
+                    file_to_nodes[file_path].append(node_id)
+            
+            # Process each Semgrep finding
+            for finding in findings:
+                file_path = finding.get('path')
+                start_line = finding.get('start', {}).get('line')
+                end_line = finding.get('end', {}).get('line')
+                check_id = finding.get('check_id', '')
+                message = finding.get('extra', {}).get('message', '')
+                severity = finding.get('extra', {}).get('severity', 'medium')
+                
+                # Skip findings without proper location information
+                if not file_path or not start_line:
+                    continue
+                    
+                # Normalize file path to match graph nodes
+                normalized_path = os.path.normpath(file_path)
+                
+                # Try to find matching nodes
+                matching_nodes = []
+                if normalized_path in file_to_nodes:
+                    for node_id in file_to_nodes[normalized_path]:
+                        node_data = self.graph.nodes[node_id]
+                        node_start = node_data.get('start', (0, 0))[0] + 1 if isinstance(node_data.get('start'), tuple) else 0
+                        node_end = node_data.get('end', (0, 0))[0] + 1 if isinstance(node_data.get('end'), tuple) else 0
+                        
+                        # Check if the finding overlaps with this node
+                        if (node_start <= start_line <= node_end) or (node_start <= end_line <= node_end):
+                            matching_nodes.append(node_id)
+                
+                # If we found matching nodes, create or update taint flows
+                if matching_nodes:
+                    # Determine vulnerability type from check_id
+                    vuln_type = self._determine_vuln_type_from_semgrep(check_id, message)
+                    
+                    # Find existing taint flows that match this vulnerability
+                    flow_updated = False
+                    for flow in taint_flows:
+                        # Check if this flow already covers this vulnerability
+                        if flow.get('sink') in matching_nodes and flow.get('vulnerability_type') == vuln_type:
+                            # Update the flow with Semgrep information
+                            flow['semgrep_finding'] = {
+                                'check_id': check_id,
+                                'message': message,
+                                'severity': severity,
+                                'file_path': normalized_path,
+                                'start_line': start_line,
+                                'end_line': end_line
+                            }
+                            flow['confidence'] = 'high'  # Semgrep findings increase confidence
+                            flow_updated = True
+                            break
+                    
+                    # If no existing flow was updated, create a new one for framework-specific vulnerabilities
+                    if not flow_updated:
+                        for node_id in matching_nodes:
+                            node_data = self.graph.nodes[node_id]
+                            
+                            # Create a new taint flow for this finding
+                            new_flow = {
+                                'id': f"semgrep_flow_{len(taint_flows)}",
+                                'source': 'semgrep_finding',  # Special source for Semgrep-only findings
+                                'source_type': 'external_scanner',
+                                'source_file': normalized_path,
+                                'sink': node_id,
+                                'sink_type': self._determine_sink_type_from_vuln_type(vuln_type),
+                                'sink_file': normalized_path,
+                                'sink_function': node_data.get('function_name', ''),
+                                'vulnerability_type': vuln_type,
+                                'path': [node_id],  # Single-node path
+                                'confidence': 'high',
+                                'description': message,
+                                'semgrep_finding': {
+                                    'check_id': check_id,
+                                    'message': message,
+                                    'severity': severity,
+                                    'file_path': normalized_path,
+                                    'start_line': start_line,
+                                    'end_line': end_line
+                                }
+                            }
+                            
+                            # Add code snippets
+                            snippet = self._get_code_snippet(node_id)
+                            if snippet:
+                                new_flow['sink_snippet'] = snippet
+                            
+                            # Add recommendations
+                            new_flow['recommendations'] = self._generate_fix_recommendations(vuln_type)
+                            
+                            # Add the new flow
+                            taint_flows.append(new_flow)
+            
+            logger.info(f"Successfully integrated Semgrep findings into taint flows.")
+            
+        except Exception as e:
+            logger.error(f"Error integrating Semgrep findings: {str(e)}")
+            logger.debug(traceback.format_exc())
+    
+    def _determine_vuln_type_from_semgrep(self, check_id: str, message: str) -> str:
+        """
+        Determine vulnerability type from Semgrep check ID and message.
+        
+        Args:
+            check_id: The Semgrep check ID
+            message: The finding message
+            
+        Returns:
+            A string representing the vulnerability type
+        """
+        check_id_lower = check_id.lower()
+        message_lower = message.lower()
+        
+        # Map Semgrep check IDs to vulnerability types
+        if 'sql' in check_id_lower or 'sql-injection' in check_id_lower:
+            return 'sql_injection'
+        elif 'xss' in check_id_lower or 'cross-site-script' in check_id_lower:
+            return 'xss'
+        elif 'command' in check_id_lower or 'os-command' in check_id_lower or 'exec' in check_id_lower:
+            return 'command_injection'
+        elif 'path' in check_id_lower and ('traversal' in check_id_lower or 'injection' in check_id_lower):
+            return 'path_traversal'
+        elif 'deserialization' in check_id_lower or 'pickle' in check_id_lower:
+            return 'deserialization'
+        elif 'csrf' in check_id_lower:
+            return 'csrf'
+        elif 'ssrf' in check_id_lower:
+            return 'ssrf'
+        elif 'open-redirect' in check_id_lower:
+            return 'open_redirect'
+        
+        # If check_id doesn't give enough information, try the message
+        if 'sql' in message_lower or 'database' in message_lower:
+            return 'sql_injection'
+        elif 'xss' in message_lower or 'script' in message_lower:
+            return 'xss'
+        elif 'command' in message_lower or 'exec' in message_lower or 'shell' in message_lower:
+            return 'command_injection'
+        elif 'path' in message_lower or 'file' in message_lower:
+            return 'path_traversal'
+        elif 'deseriali' in message_lower or 'pickle' in message_lower:
+            return 'deserialization'
+        
+        # Default to unknown
+        return 'unknown'
+    
+    def _determine_sink_type_from_vuln_type(self, vuln_type: str) -> str:
+        """
+        Determine sink type from vulnerability type.
+        
+        Args:
+            vuln_type: The vulnerability type
+            
+        Returns:
+            A string representing the sink type
+        """
+        sink_type_map = {
+            'sql_injection': 'sql_operation',
+            'xss': 'template_rendering',
+            'command_injection': 'command_execution',
+            'path_traversal': 'file_operation',
+            'deserialization': 'deserialization',
+            'csrf': 'csrf_vulnerable',
+            'ssrf': 'http_request',
+            'open_redirect': 'url_redirect'
+        }
+        
+        return sink_type_map.get(vuln_type, 'unknown')

@@ -6,10 +6,16 @@ import logging
 import json
 import time
 from typing import Dict, Any, List
+import networkx as nx
+import matplotlib.pyplot as plt
+import subprocess
+from pathlib import Path
 
 from .ast.ast_parser import EnhancedASTParser
 from .graph.call_graph_builder import CallGraphBuilder
+from .graph.graph_enricher import GraphEnricher
 from .utils.custom_analyzer import FrameworkDetectionAnalyzer, SecurityControlAnalyzer
+from .advanced_analysis_engine import AdvancedAnalysisEngine
 
 logging.basicConfig(
     level=logging.INFO,
@@ -65,6 +71,30 @@ def parse_args():
     )
     
     parser.add_argument(
+        "--advanced-analysis",
+        action="store_true",
+        help="Perform advanced analysis using data flow, control flow, and function summaries"
+    )
+    
+    parser.add_argument(
+        "--django-analysis",
+        action="store_true",
+        help="Perform detailed analysis for Django applications"
+    )
+    
+    parser.add_argument(
+        "--semgrep-results",
+        type=str,
+        help="Path to Semgrep JSON results file to enrich the graph"
+    )
+    
+    parser.add_argument(
+        "--run-semgrep",
+        action="store_true",
+        help="Automatically run Semgrep scan on the target code"
+    )
+    
+    parser.add_argument(
         "--verbose", "-v",
         action="store_true",
         help="Enable verbose logging"
@@ -72,9 +102,70 @@ def parse_args():
     
     return parser.parse_args()
 
+def find_django_views(app_path: str) -> List[str]:
+    """Find all Django view files in the app."""
+    views_files = []
+    
+    # Look for views.py files
+    for root, _, files in os.walk(app_path):
+        for file in files:
+            if file == "views.py":
+                views_files.append(os.path.join(root, file))
+    
+    return views_files
+
+def enrich_with_semgrep_results(graph: nx.DiGraph, semgrep_results_path: str) -> nx.DiGraph:
+    """
+    Enrich the call graph with Semgrep findings.
+    
+    Args:
+        graph: The call graph (as a NetworkX DiGraph)
+        semgrep_results_path: Path to the Semgrep JSON results file
+        
+    Returns:
+        The enriched graph
+    """
+    logger.info(f"Enriching graph with Semgrep results from {semgrep_results_path}")
+    
+    try:
+        with open(semgrep_results_path, 'r') as f:
+            semgrep_data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        logger.error(f"Error reading Semgrep results file: {e}")
+        return graph
+        
+    findings = semgrep_data.get("results", [])
+    
+    for finding in findings:
+        check_id = finding.get("check_id", "unknown")
+        path = finding.get("path", "")
+        start_line = finding.get("start", {}).get("line")
+        message = finding.get("extra", {}).get("message", "")
+        severity = finding.get("extra", {}).get("severity", "INFO")
+        
+        # Find the corresponding node in the graph
+        for node_id, data in graph.nodes(data=True):
+            if data.get("file_path") == path and data.get("start_line") == start_line:
+                if "vulnerabilities" not in data:
+                    graph.nodes[node_id]['vulnerabilities'] = []
+                
+                vuln_info = {
+                    'type': 'semgrep_finding',
+                    'check_id': check_id,
+                    'description': message,
+                    'severity': severity,
+                    'confidence': 'high' # Semgrep findings are generally high confidence
+                }
+                graph.nodes[node_id]['vulnerabilities'].append(vuln_info)
+                logger.debug(f"Added Semgrep finding to node {node_id}: {check_id}")
+                
+    return graph
+
 def analyze_target(target_path: str, output_path: str, security_analysis: bool = False, 
                   impact_analysis: bool = False, framework_detection: bool = False,
-                  security_controls: bool = False) -> Dict[str, Any]:
+                  security_controls: bool = False, advanced_analysis: bool = False,
+                  django_analysis: bool = False, semgrep_results: str = None,
+                  run_semgrep: bool = False) -> Dict[str, Any]:
     """Analyze the target path and generate a call graph."""
     start_time = time.time()
     
@@ -124,6 +215,45 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
     else:
         logger.error(f"Target path does not exist: {target_path}")
         sys.exit(1)
+
+    # Enrich the graph if it's a Django project
+    if django_analysis:
+        logger.info("Performing Django-specific enrichment...")
+        enricher = GraphEnricher(
+            graph=call_graph,
+            asts_absolute=call_graph_builder.ast_parser.parsed_files,
+            project_root=target_path,
+            language='python' # Assuming python for Django
+        )
+        call_graph = enricher.enrich()
+        logger.info("Django enrichment completed (includes Semgrep scan)")
+
+    # Run Semgrep scan if requested AND not already run during Django enrichment
+    if run_semgrep and not django_analysis:
+        # Determine the directory to scan
+        scan_dir = target_path if os.path.isdir(target_path) else os.path.dirname(target_path)
+        
+        # Generate Semgrep results file path
+        semgrep_output = f"{os.path.splitext(output_path)[0]}_semgrep.json"
+        
+        # Run the scan
+        semgrep_results_file = run_semgrep_scan(scan_dir, semgrep_output)
+        
+        if semgrep_results_file:
+            logger.info(f"Semgrep scan completed. Results saved to: {semgrep_results_file}")
+            # Use the generated results for enrichment
+            if not semgrep_results:  # Only if not already provided via command line
+                semgrep_results = semgrep_results_file
+        else:
+            logger.warning("Semgrep scan failed, continuing without Semgrep enrichment")
+    elif run_semgrep and django_analysis:
+        logger.info("Skipping separate Semgrep scan - already integrated during Django enrichment")
+
+    # Enrich with Semgrep results if provided via command line (and not already integrated during Django enrichment)
+    if semgrep_results and not django_analysis:
+        call_graph = enrich_with_semgrep_results(call_graph, semgrep_results)
+    elif semgrep_results and django_analysis:
+        logger.info("Skipping separate Semgrep enrichment - already integrated during Django enrichment")
         
     # Convert the call graph to a dictionary
     graph_dict = call_graph_builder.to_dict()
@@ -148,6 +278,35 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
     if security_analysis:
         logger.info("Performing security analysis...")
         taint_flows = call_graph_builder.find_taint_flows()
+        
+        # Connect taint flows to endpoints for Django
+        if django_analysis:
+            for flow in taint_flows:
+                source_path = flow.get('path', [])[0] if flow.get('path') else None
+                if source_path:
+                    # Find the endpoint that contains this function
+                    for node_id, data in call_graph.nodes(data=True):
+                        if data.get('is_endpoint') and source_path in node_id:
+                            # Add vulnerability info to the endpoint
+                            if 'vulnerabilities' not in data:
+                                call_graph.nodes[node_id]['vulnerabilities'] = []
+                            
+                            # Add detailed vulnerability info
+                            vuln_info = {
+                                'type': flow.get('vulnerability_type', 'taint_flow'),
+                                'source': flow.get('source'),
+                                'source_type': flow.get('source_type', 'unknown'),
+                                'sink': flow.get('sink'),
+                                'sink_type': flow.get('sink_type', 'unknown'),
+                                'path': flow.get('path'),
+                                'confidence': flow.get('confidence', 'medium'),
+                                'is_sanitized': flow.get('is_sanitized', False),
+                                'sanitizer': flow.get('sanitizer'),
+                                'severity': 'high' if flow.get('vulnerability_type') in ['sql_injection', 'command_injection'] else 'medium'
+                            }
+                            call_graph.nodes[node_id]['vulnerabilities'].append(vuln_info)
+                            logger.debug(f"Connected taint flow to endpoint {node_id}: {vuln_info}")
+
         graph_dict["security_analysis"] = {
             "taint_flows": taint_flows,
             "potential_vulnerabilities": len(taint_flows)
@@ -173,6 +332,33 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
                 "affected_functions": list(affected_functions)
             }
     
+    # Perform advanced analysis if requested
+    if advanced_analysis:
+        logger.info("Performing advanced analysis...")
+        
+        # Initialize the advanced analysis engine
+        advanced_engine = AdvancedAnalysisEngine(
+            ast_parser=ast_parser,
+            call_graph_builder=call_graph_builder
+        )
+        
+        # Perform the analysis
+        advanced_results = advanced_engine.analyze(
+            target_path,
+            output_path=f"{os.path.splitext(output_path)[0]}_advanced.json"
+        )
+        
+        # Add to the graph dictionary
+        graph_dict["advanced_analysis"] = {
+            "function_summaries": advanced_results["function_summaries"],
+            "data_flow_graphs": advanced_results["data_flow_graphs"],
+            "control_flow_graphs": advanced_results["control_flow_graphs"],
+            "vulnerabilities": advanced_results["vulnerabilities"],
+            "web_framework": advanced_results["web_framework"]
+        }
+        
+        logger.info(f"Advanced analysis completed: found {len(advanced_results['vulnerabilities'])} potential vulnerabilities")
+    
     # Add results from custom analyzers
     for analyzer in call_graph_builder.custom_analyzers:
         analyzer_name = analyzer.name.lower().replace(" ", "_")
@@ -193,7 +379,6 @@ def visualize_call_graph(graph_dict: Dict[str, Any], output_path: str):
     try:
         import matplotlib.pyplot as plt
         import networkx as nx
-        from matplotlib.colors import LinearSegmentedColormap
     except ImportError:
         logger.error("Visualization requires matplotlib and networkx. Install with: pip install matplotlib networkx")
         return
@@ -206,57 +391,214 @@ def visualize_call_graph(graph_dict: Dict[str, Any], output_path: str):
     # Add nodes
     for node in graph_dict["nodes"]:
         node_type = node.get("type", "unknown")
+        is_endpoint = node.get("is_endpoint", False)
+        has_vulnerabilities = "vulnerabilities" in node
+        is_tainted = node.get("is_tainted", False)
+        is_source = node.get("is_source", False)
+        is_sink = node.get("is_sink", False)
+        
         G.add_node(
             node["id"],
             type=node_type,
-            label=node.get("name", node["id"].split(".")[-1])
+            is_endpoint=is_endpoint,
+            has_vulnerabilities=has_vulnerabilities,
+            is_tainted=is_tainted,
+            is_source=is_source,
+            is_sink=is_sink,
+            label=node.get("name", node["id"].split("::")[-1])
         )
-        
+    
     # Add edges
     for edge in graph_dict["edges"]:
-        if edge["type"] == "calls":
-            G.add_edge(edge["source"], edge["target"])
-            
+        edge_type = edge.get("type", "unknown")
+        G.add_edge(
+            edge["source"], 
+            edge["target"], 
+            type=edge_type,
+            propagates_taint=edge.get("propagates_taint", False)
+        )
+    
     # Filter to only include function nodes and call edges for better visualization
-    function_nodes = [n for n, d in G.nodes(data=True) if d.get("type") in ["function", "method_definition", "function_definition"]]
+    function_nodes = [n for n, d in G.nodes(data=True) if d.get("type") in ["function", "method", "function_definition", "endpoint"]]
     if not function_nodes:
         logger.warning("No function nodes found for visualization.")
         return
-        
+    
     # Create a subgraph with only function nodes and their connections
     subgraph = G.subgraph(function_nodes)
     
     # Set up the plot
-    plt.figure(figsize=(12, 10))
+    plt.figure(figsize=(14, 12))
     
     # Use a layout algorithm
     pos = nx.spring_layout(subgraph, k=0.15, iterations=20)
     
-    # Define node colors based on type
+    # Define node colors based on type and vulnerability status
     node_colors = []
+    node_sizes = []
     for node in subgraph.nodes():
-        if "EXTERNAL" in node or "BUILTIN" in node:
+        data = subgraph.nodes[node]
+        if data.get("has_vulnerabilities", False):
+            node_colors.append("red")  # Vulnerable endpoints in red
+            node_sizes.append(800)  # Larger size for vulnerable endpoints
+        elif data.get("is_source", False):
+            node_colors.append("orange")  # Sources in orange
+            node_sizes.append(700)
+        elif data.get("is_sink", False):
+            node_colors.append("purple")  # Sinks in purple
+            node_sizes.append(700)
+        elif data.get("is_endpoint", False):
+            node_colors.append("green")  # Safe endpoints in green
+            node_sizes.append(600)  # Medium size for endpoints
+        elif data.get("is_tainted", False):
+            node_colors.append("yellow")  # Tainted nodes in yellow
+            node_sizes.append(550)
+        elif "EXTERNAL" in node or "BUILTIN" in node:
             node_colors.append("lightgray")
+            node_sizes.append(400)
         else:
             node_colors.append("skyblue")
+            node_sizes.append(500)
+    
+    # Define edge colors based on type
+    edge_colors = []
+    edge_widths = []
+    for u, v in subgraph.edges():
+        if subgraph.edges[u, v].get("type") == "taint_flow":
+            edge_colors.append("red")
+            edge_widths.append(2.0)
+        elif subgraph.edges[u, v].get("propagates_taint", False):
+            edge_colors.append("orange")
+            edge_widths.append(1.5)
+        elif subgraph.edges[u, v].get("type") == "data_flow":
+            edge_colors.append("blue")
+            edge_widths.append(1.5)
+        else:
+            edge_colors.append("gray")
+            edge_widths.append(1.0)
     
     # Draw the graph
-    nx.draw_networkx_nodes(subgraph, pos, node_size=500, node_color=node_colors, alpha=0.8)
-    nx.draw_networkx_edges(subgraph, pos, width=1.0, alpha=0.5, arrows=True, arrowsize=15)
+    nx.draw_networkx_nodes(subgraph, pos, node_size=node_sizes, node_color=node_colors, alpha=0.8)
+    nx.draw_networkx_edges(subgraph, pos, width=edge_widths, edge_color=edge_colors, alpha=0.6, arrows=True, arrowsize=15)
     
     # Add labels with smaller font
-    labels = {node: subgraph.nodes[node].get("label", node.split(".")[-1]) for node in subgraph.nodes()}
+    labels = {node: subgraph.nodes[node].get("label", node.split("::")[-1]) for node in subgraph.nodes()}
     nx.draw_networkx_labels(subgraph, pos, labels, font_size=8)
     
-    # Save the visualization
-    viz_output = os.path.splitext(output_path)[0] + ".png"
-    plt.title("Call Graph Visualization")
-    plt.axis("off")
-    plt.tight_layout()
-    plt.savefig(viz_output, dpi=300)
-    plt.close()
+    # Add a legend
+    legend_elements = [
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='red', markersize=10, label='Vulnerable Endpoint'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='orange', markersize=10, label='Source'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='purple', markersize=10, label='Sink'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='green', markersize=10, label='Safe Endpoint'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='yellow', markersize=10, label='Tainted Node'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='skyblue', markersize=10, label='Function'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='lightgray', markersize=10, label='External/Builtin'),
+        plt.Line2D([0], [0], color='red', lw=2, label='Taint Flow'),
+        plt.Line2D([0], [0], color='orange', lw=2, label='Taint Propagation'),
+        plt.Line2D([0], [0], color='blue', lw=2, label='Data Flow'),
+        plt.Line2D([0], [0], color='gray', lw=2, label='Call')
+    ]
+    plt.legend(handles=legend_elements, loc='upper right')
     
-    logger.info(f"Visualization saved to {viz_output}")
+    # Remove axis
+    plt.axis('off')
+    
+    # Add a title
+    plt.title('Application Call Graph with Security Analysis', fontsize=16)
+    
+    # Save the visualization
+    viz_path = output_path.replace('.json', '.png')
+    plt.savefig(viz_path, dpi=300, bbox_inches='tight')
+    logger.info(f"Call graph visualization saved to {viz_path}")
+    
+    # Close the plot to free memory
+    plt.close()
+
+def run_semgrep_scan(target_dir: str, output_path: str = None) -> str:
+    """
+    Run Semgrep scan on the target directory and save results to JSON.
+    
+    Args:
+        target_dir: Directory to scan
+        output_path: Path to save JSON results (optional)
+        
+    Returns:
+        Path to the generated Semgrep results JSON file
+    """
+    logger.info(f"Running Semgrep scan on {target_dir}...")
+    
+    try:
+        target_path = Path(target_dir)
+        if not target_path.is_dir():
+            logger.error(f"Target directory '{target_dir}' not found.")
+            return None
+
+        # Find Python files to scan
+        python_files = [str(p) for p in target_path.rglob('*.py')]
+        
+        if not python_files:
+            logger.warning("No Python files found to scan.")
+            return None
+            
+        logger.info(f"Found {len(python_files)} Python files to scan.")
+        
+        # Generate output path if not provided
+        if output_path is None:
+            output_path = "semgrep_results.json"
+        
+        # Run Semgrep command
+        semgrep_cmd = [
+            "semgrep", 
+            "scan", 
+            "--json", 
+            "--config", "r/all",  # Use all rules
+            "--metrics", "off",   # Disable metrics collection
+            "--output", output_path
+        ] + python_files
+        
+        logger.debug(f"Running command: {' '.join(semgrep_cmd)}")
+        
+        semgrep_result = subprocess.run(
+            semgrep_cmd, 
+            capture_output=True, 
+            text=True, 
+            check=False
+        )
+        
+        logger.debug(f"Semgrep return code: {semgrep_result.returncode}")
+        
+        if semgrep_result.stderr:
+            logger.debug(f"Semgrep stderr: {semgrep_result.stderr}")
+        
+        # Semgrep returns 0 for success, 1 for findings, >1 for errors
+        if semgrep_result.returncode > 1:
+            logger.error(f"Error running Semgrep: {semgrep_result.stderr}")
+            return None
+        
+        # Check if output file was created
+        if not os.path.exists(output_path):
+            logger.error(f"Semgrep did not create output file: {output_path}")
+            return None
+            
+        # Validate JSON output
+        try:
+            with open(output_path, 'r') as f:
+                semgrep_data = json.load(f)
+                findings_count = len(semgrep_data.get("results", []))
+                logger.info(f"Semgrep scan completed. Found {findings_count} findings.")
+        except json.JSONDecodeError:
+            logger.error(f"Invalid JSON in Semgrep output file: {output_path}")
+            return None
+        
+        return output_path
+        
+    except FileNotFoundError:
+        logger.error("'semgrep' command not found. Please install Semgrep: pip install semgrep")
+        return None
+    except Exception as e:
+        logger.error(f"Error during Semgrep scan: {e}")
+        return None
 
 def main():
     """Main entry point."""
@@ -266,55 +608,34 @@ def main():
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
     
+    # Log configuration
+    logger.info("Starting CodeSafe analysis...")
+    if args.run_semgrep:
+        logger.info("Semgrep scanning enabled")
+    if args.django_analysis:
+        logger.info("Django-specific analysis enabled")
+    if args.security_analysis:
+        logger.info("Security analysis enabled")
+    
     # Analyze the target
     graph_dict = analyze_target(
-        args.target, 
-        args.output, 
-        args.security_analysis, 
-        args.impact_analysis,
-        args.framework_detection,
-        args.security_controls
+        args.target,
+        args.output,
+        security_analysis=args.security_analysis,
+        impact_analysis=args.impact_analysis,
+        framework_detection=args.framework_detection,
+        security_controls=args.security_controls,
+        advanced_analysis=args.advanced_analysis,
+        django_analysis=args.django_analysis,
+        semgrep_results=args.semgrep_results,
+        run_semgrep=args.run_semgrep
     )
     
     # Generate visualization if requested
     if args.visualize:
         visualize_call_graph(graph_dict, args.output)
-        
-    # Print summary
-    print("\nAnalysis Summary:")
-    print(f"- Files analyzed: {graph_dict['metadata']['files_analyzed']}")
-    print(f"- Nodes in call graph: {len(graph_dict['nodes'])}")
-    print(f"- Edges in call graph: {len(graph_dict['edges'])}")
-    print(f"- Entry points found: {len(graph_dict['metadata']['entry_points'])}")
     
-    if args.security_analysis and "security_analysis" in graph_dict:
-        print(f"- Potential security vulnerabilities: {graph_dict['security_analysis']['potential_vulnerabilities']}")
-    
-    if args.impact_analysis and "impact_analysis" in graph_dict:
-        print(f"- Vulnerabilities analyzed for impact: {graph_dict['impact_analysis']['analyzed_vulnerabilities']}")
-        print(f"- Functions affected by vulnerabilities: {graph_dict['impact_analysis']['summary']['total_affected_functions']}")
-    
-    if args.framework_detection and "frameworkdetectionanalyzer" in graph_dict:
-        frameworks = graph_dict["frameworkdetectionanalyzer"].get("detected_frameworks", {})
-        if frameworks:
-            print(f"- Detected frameworks: {', '.join(frameworks.keys())}")
-            primary = graph_dict["frameworkdetectionanalyzer"].get("primary_framework")
-            if primary:
-                print(f"- Primary framework: {primary}")
-    
-    if args.security_controls and "securitycontrolanalyzer" in graph_dict:
-        controls = graph_dict["securitycontrolanalyzer"].get("detected_controls", {})
-        if controls:
-            print(f"- Detected security controls: {', '.join(controls.keys())}")
-            score = graph_dict["securitycontrolanalyzer"].get("security_score", {})
-            if score:
-                print(f"- Security score: {score.get('percentage', 0):.1f}% ({score.get('rating', 'unknown')})")
-    
-    print(f"\nResults saved to {args.output}")
-    
-    if args.visualize:
-        viz_output = os.path.splitext(args.output)[0] + ".png"
-        print(f"Visualization saved to {viz_output}")
+    return 0
 
 if __name__ == "__main__":
-    main() 
+    sys.exit(main())

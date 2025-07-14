@@ -76,11 +76,6 @@ class GraphEnricher:
         """Runs Semgrep scanner and integrates findings into the graph."""
         logging.info("Running Semgrep scanner to detect vulnerabilities...")
 
-        # Skip Semgrep on Windows as it's not natively supported
-        # if platform.system() == "Windows":
-        #    logging.warning("Skipping Semgrep scan: Native Windows execution is not supported. Use WSL or Linux/macOS.")
-        #    return
-        # Removed Windows check - will run inside Linux Docker container
 
         try:  # Added try block for scanner init
             semgrep_scanner = SemgrepScanner()  # Default timeout

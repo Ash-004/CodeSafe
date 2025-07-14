@@ -2,6 +2,7 @@ import networkx as nx
 from typing import Dict, Any, List, Optional, Tuple, Set, TYPE_CHECKING
 import logging
 import os
+import json  # Added for JSON processing
 import uuid  # Added for unique vulnerability IDs
 from tree_sitter import Node, Query
 # Comment out the scanner import for now
@@ -77,12 +78,77 @@ class GraphEnricher:
         """Runs Semgrep scanner and integrates findings into the graph."""
         logging.info("Running Semgrep scanner to detect vulnerabilities...")
         
-        # Skip Semgrep scan for now until we properly implement the scanner module
-        logging.warning("Skipping Semgrep scan: Scanner module not yet implemented in the new directory structure.")
-        return
+        try:
+            # Import the scanner functionality from main.py
+            from backend.parser.main import run_semgrep_scan
+            
+            # Generate Semgrep results file path
+            semgrep_output = f"{os.path.splitext(self.project_root)[0]}_semgrep_enricher.json"
+            
+            # Run the scan
+            semgrep_results_file = run_semgrep_scan(self.project_root, semgrep_output)
+            
+            if semgrep_results_file and os.path.exists(semgrep_results_file):
+                logging.info(f"Semgrep scan completed. Integrating {semgrep_results_file} into graph...")
+                self._integrate_semgrep_findings(semgrep_results_file)
+            else:
+                logging.warning("Semgrep scan failed or no results file generated")
+                
+        except Exception as e:
+            logging.error(f"Error running Semgrep scan: {e}")
+            logging.warning("Continuing without Semgrep enrichment")
         
-        # Rest of the method is skipped
-        # ...
+    def _integrate_semgrep_findings(self, semgrep_results_path: str):
+        """Integrate Semgrep findings into the graph."""
+        try:
+            with open(semgrep_results_path, 'r') as f:
+                semgrep_data = json.load(f)
+                
+            findings = semgrep_data.get("results", [])
+            logging.info(f"Integrating {len(findings)} Semgrep findings into taint flows...")
+            
+            for finding in findings:
+                # Extract file path and normalize it
+                finding_path = finding.get("path", "")
+                if finding_path.startswith("/"):
+                    # Convert absolute path to relative
+                    try:
+                        finding_path = os.path.relpath(finding_path, os.getcwd())
+                    except ValueError:
+                        # Keep absolute path if relpath fails
+                        pass
+                
+                # Find nodes that match this file and location
+                start_line = finding.get("start", {}).get("line", 0)
+                end_line = finding.get("end", {}).get("line", 0)
+                check_id = finding.get("check_id", "unknown")
+                
+                for node_id, node_data in self.graph.nodes(data=True):
+                    node_file = node_data.get("file_path", "")
+                    node_line = node_data.get("line", 0)
+                    
+                    # Check if this node matches the finding location
+                    if (node_file == finding_path and 
+                        start_line <= node_line <= end_line):
+                        
+                        # Add Semgrep finding to node
+                        if "semgrep_findings" not in node_data:
+                            node_data["semgrep_findings"] = []
+                        
+                        node_data["semgrep_findings"].append({
+                            "check_id": check_id,
+                            "message": finding.get("extra", {}).get("message", ""),
+                            "severity": finding.get("extra", {}).get("severity", ""),
+                            "confidence": finding.get("extra", {}).get("metadata", {}).get("confidence", ""),
+                            "type": "semgrep_finding"
+                        })
+                        
+                        logging.debug(f"Added Semgrep finding to node {node_id}: {check_id}")
+            
+            logging.info("Successfully integrated Semgrep findings into taint flows.")
+            
+        except Exception as e:
+            logging.error(f"Error integrating Semgrep findings: {e}")
 
     def _find_node_by_location(
         self, abs_file_path: str, line_number: int

@@ -156,10 +156,12 @@ config/local_config.yaml
 # Tree-sitter build output
 build/languages.so 
 plan.md
+plan
 
 frontend/node_modules/
 django_analysis_results.json
 django_callgraph.json
+django_callgraph_advanced.json
 final_report.json
 final_report.md
 final_report.json
