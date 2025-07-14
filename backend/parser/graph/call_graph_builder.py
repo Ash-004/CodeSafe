@@ -525,7 +525,7 @@ class CallGraphBuilder:
         """
         taint_flows = []
         
-        # First, find sources and sinks
+        # First, identify and mark sources and sinks
         sources = []
         sinks = []
         
@@ -535,6 +535,25 @@ class CallGraphBuilder:
         for node_id in self.graph.nodes():
             node_data = self.graph.nodes[node_id]
             
+            # Check if this node should be marked as a source
+            function_name = node_data.get('function_name', '')
+            node_type = node_data.get('type', '')
+            
+            # Identify sources
+            if self._is_source(node_id) or self._is_source(function_name):
+                if not node_data.get('is_source', False):
+                    self.graph.nodes[node_id]['is_source'] = True
+                    self.graph.nodes[node_id]['source_type'] = 'user_input'
+                    logger.debug(f"Marked {node_id} as source")
+                
+            # Identify sinks  
+            if self._is_sink(node_id) or self._is_sink(function_name):
+                if not node_data.get('is_sink', False):
+                    self.graph.nodes[node_id]['is_sink'] = True
+                    self.graph.nodes[node_id]['sink_type'] = self._determine_sink_type(node_id, function_name)
+                    logger.debug(f"Marked {node_id} as sink")
+            
+            # Now collect marked sources and sinks
             if node_data.get('is_source', False):
                 sources.append(node_id)
                 
@@ -562,6 +581,8 @@ class CallGraphBuilder:
             source_var_name = source_data.get('variable_name', '')
             source_method = source_data.get('method', 'unknown')
             source_param_name = source_data.get('parameter_name', 'unknown')
+            
+            logger.debug(f"Processing source: {source} (type: {source_type})")
             
             # Extract more specific source details for implicit inputs
             if source_type == 'user_input (implicit)' or source_type == 'django_view_parameter':
@@ -596,13 +617,38 @@ class CallGraphBuilder:
                 sink_data = self.graph.nodes[sink]
                 sink_type = sink_data.get('sink_type', 'unknown')
                 
+                logger.debug(f"  Checking sink: {sink} (type: {sink_type})")
+                
                 # Skip incompatible source-sink pairs
-                if not self._is_compatible_source_sink_pair(source_type, sink_type, self._determine_vulnerability_type(sink)):
+                is_compatible = self._is_compatible_source_sink_pair(source_type, sink_type, self._determine_vulnerability_type(sink))
+                if not is_compatible:
+                    logger.debug(f"  Skipping incompatible pair: {source_type} -> {sink_type}")
                     continue
+                
+                logger.debug(f"  Compatible pair found: {source_type} -> {sink_type}")
                 
                 # Find all simple paths from source to sink
                 try:
+                    # First check if there's a direct connection or any path at all
+                    if not nx.has_path(self.graph, source, sink):
+                        logger.debug(f"  No path exists from {source} to {sink}")
+                        # Try to create a synthetic flow for framework-specific patterns
+                        synthetic_flow = self._create_synthetic_taint_flow(source, sink, source_data, sink_data)
+                        if synthetic_flow:
+                            logger.debug(f"  Created synthetic flow")
+                            taint_flows.append(synthetic_flow)
+                        continue
+                    
                     paths = list(nx.all_simple_paths(self.graph, source, sink, cutoff=10))
+                    logger.debug(f"  Found {len(paths)} paths")
+                    
+                    if not paths:
+                        # Try to create a synthetic flow for framework-specific patterns
+                        synthetic_flow = self._create_synthetic_taint_flow(source, sink, source_data, sink_data)
+                        if synthetic_flow:
+                            logger.debug(f"  Created synthetic flow (no simple paths)")
+                            taint_flows.append(synthetic_flow)
+                        continue
                     
                     # Check each path for taint propagation
                     for path in paths:
@@ -801,6 +847,168 @@ class CallGraphBuilder:
         
         return taint_flows
     
+    def _create_synthetic_taint_flow(self, source: str, sink: str, source_data: Dict[str, Any], sink_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Create a synthetic taint flow for framework-specific patterns where traditional path analysis fails.
+        
+        Args:
+            source: The source node ID
+            sink: The sink node ID
+            source_data: The source node data
+            sink_data: The sink node data
+            
+        Returns:
+            A synthetic taint flow dictionary or None if not applicable
+        """
+        # Get code snippets for both source and sink
+        source_snippet = self._get_code_snippet(source)
+        sink_snippet = self._get_code_snippet(sink)
+        
+        if not source_snippet.get('code') or not sink_snippet.get('code'):
+            return None
+            
+        source_code = source_snippet['code']
+        sink_code = sink_snippet['code']
+        
+        # Look for variable assignments that connect the source to the sink
+        var_assignments = self._find_variable_assignments_between(source, sink)
+        
+        if var_assignments:
+            # Create a synthetic flow using the variable assignments
+            detailed_path = []
+            
+            # Add source
+            detailed_path.append({
+                'node_id': source,
+                'file_path': source_data.get('file_path', ''),
+                'function_name': source_data.get('function_name', ''),
+                'action': "User input received from request parameter. This is the source.",
+                'variable_name': source_data.get('variable_name', ''),
+                'code_snippet': source_code,
+                'method': self._extract_method_from_node(source),
+                'parameter_name': self._extract_param_from_node(source)
+            })
+            
+            # Add variable assignments
+            for var_info in var_assignments:
+                detailed_path.append({
+                    'node_id': var_info['node_id'],
+                    'file_path': var_info['file_path'],
+                    'function_name': var_info['function_name'],
+                    'action': f"User input assigned to local variable '{var_info['variable_name']}'",
+                    'variable_name': var_info['variable_name'],
+                    'code_snippet': var_info['code']
+                })
+            
+            # Add sink
+            detailed_path.append({
+                'node_id': sink,
+                'file_path': sink_data.get('file_path', ''),
+                'function_name': sink_data.get('function_name', ''),
+                'action': f"Tainted variable used in vulnerable operation. This is the sink.",
+                'variable_name': sink_data.get('variable_name', ''),
+                'code_snippet': sink_code,
+                'method': self._extract_method_from_node(sink)
+            })
+            
+            # Determine vulnerability type based on sink
+            vuln_type = self._determine_vulnerability_type(sink)
+            
+            return {
+                'source': source,
+                'source_type': 'http_parameter',
+                'source_file': source_data.get('file_path', ''),
+                'source_function': source_data.get('function_name', ''),
+                'source_snippet': source_snippet,
+                'sink': sink,
+                'sink_type': self._determine_sink_type(sink, sink_data.get('function_name', '')),
+                'sink_file': sink_data.get('file_path', ''),
+                'sink_function': sink_data.get('function_name', ''),
+                'sink_snippet': sink_snippet,
+                'path': [source] + [var['node_id'] for var in var_assignments] + [sink],
+                'taint_path': detailed_path,
+                'length': len(var_assignments) + 2,
+                'tainted_variables': [var['variable_name'] for var in var_assignments],
+                'vulnerability_type': vuln_type,
+                'confidence': 'high',
+                'description': self._generate_vulnerability_description(source, sink),
+                'recommendations': self._generate_fix_recommendations(vuln_type),
+                'is_feasible': True,
+                'is_synthetic': True
+            }
+        
+        return None
+
+    def _find_variable_assignments_between(self, source: str, sink: str) -> List[Dict[str, Any]]:
+        """
+        Find variable assignments that connect a source to a sink.
+        
+        Args:
+            source: The source node ID
+            sink: The sink node ID
+            
+        Returns:
+            List of variable assignment dictionaries
+        """
+        assignments = []
+        
+        # Get source and sink information
+        source_data = self.graph.nodes[source]
+        sink_data = self.graph.nodes[sink]
+        
+        source_file = source_data.get('file_path')
+        sink_file = sink_data.get('file_path')
+        
+        if source_file != sink_file or not source_file:
+            return assignments
+            
+        # Read the file content
+        try:
+            with open(source_file, 'r') as f:
+                lines = f.readlines()
+                
+            # Find the line numbers
+            source_line = source_data.get('start', (0, 0))[0] + 1 if isinstance(source_data.get('start'), tuple) else 0
+            sink_line = sink_data.get('start', (0, 0))[0] + 1 if isinstance(sink_data.get('start'), tuple) else 0
+            
+            if source_line <= 0 or sink_line <= 0:
+                return assignments
+                
+            # Look for variable assignments between source and sink
+            for line_num in range(source_line, sink_line + 1):
+                if line_num - 1 < len(lines):
+                    line = lines[line_num - 1].strip()
+                    
+                    # Look for assignment patterns
+                    assignment_match = re.search(r'([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)', line)
+                    if assignment_match:
+                        variable_name = assignment_match.group(1)
+                        assigned_value = assignment_match.group(2)
+                        
+                        # Check if this assignment involves the source
+                        source_var = source_data.get('variable_name', '')
+                        if source_var and source_var in assigned_value:
+                            assignments.append({
+                                'node_id': f"assignment_{line_num}",
+                                'file_path': source_file,
+                                'function_name': source_data.get('function_name', ''),
+                                'variable_name': variable_name,
+                                'code': line
+                            })
+                        elif 'request.' in assigned_value and ('get(' in assigned_value or '[' in assigned_value):
+                            assignments.append({
+                                'node_id': f"assignment_{line_num}",
+                                'file_path': source_file,
+                                'function_name': source_data.get('function_name', ''),
+                                'variable_name': variable_name,
+                                'code': line
+                            })
+                            
+        except Exception as e:
+            logger.debug(f"Error finding variable assignments: {str(e)}")
+            
+        return assignments
+
     def _extract_method_from_node(self, node_id: str) -> str:
         """Extract method name from node data or code snippet."""
         node_data = self.graph.nodes[node_id]
@@ -1085,6 +1293,11 @@ class CallGraphBuilder:
                 'description': 'Use Django ORM methods like filter() instead of raw() when possible.',
                 'code_example': "User.objects.filter(username=username) # Instead of User.objects.raw(f'SELECT * FROM users WHERE username=\"{username}\"')"
             })
+            recommendations.append({
+                'title': 'Sanitize user input',
+                'description': 'Ensure that user input is properly sanitized before using it in queries.',
+                'code_example': "from django.utils.html import escape\nsafe_input = escape(user_input)"
+            })
             
         elif vuln_type == 'xss':
             recommendations.append({
@@ -1096,6 +1309,11 @@ class CallGraphBuilder:
                 'title': 'Use HTML escape functions',
                 'description': 'Use HTML escaping functions when building HTML dynamically.',
                 'code_example': "from django.utils.html import escape\nsafe_html = escape(user_input)"
+            })
+            recommendations.append({
+                'title': 'Validate and sanitize file names',
+                'description': 'Ensure that file names are validated and sanitized to prevent XSS via file uploads.',
+                'code_example': "import os\nfilename = os.path.basename(uploaded_file.name)\n# Validate and sanitize filename"
             })
             
         elif vuln_type == 'command_injection':
@@ -1109,6 +1327,11 @@ class CallGraphBuilder:
                 'description': 'Validate and sanitize user input before using it in commands.',
                 'code_example': "import shlex\nsafe_args = shlex.quote(user_input)\n# Then use safe_args"
             })
+            recommendations.append({
+                'title': 'Limit command execution privileges',
+                'description': 'Use least privilege principle for accounts executing commands.',
+                'code_example': "RUN_AS_NON_PRIVILEGED_USER='true' # In deployment settings"
+            })
             
         elif vuln_type == 'path_traversal':
             recommendations.append({
@@ -1120,6 +1343,11 @@ class CallGraphBuilder:
                 'title': 'Use safe file operations',
                 'description': 'Use libraries that handle file operations safely.',
                 'code_example': "from django.core.files.storage import default_storage\ndefault_storage.open(file_path, 'r')"
+            })
+            recommendations.append({
+                'title': 'Restrict file upload types',
+                'description': 'Only allow specific file types to be uploaded to prevent malicious files.',
+                'code_example': "ALLOWED_FILE_TYPES = ['.jpg', '.png', '.txt']"
             })
             
         elif vuln_type == 'deserialization':
@@ -1856,6 +2084,39 @@ class CallGraphBuilder:
             else:
                 return 'low'
 
+    def _determine_sink_type(self, node_id: str, function_name: str) -> str:
+        """Determine the sink type based on the node ID and function name."""
+        # First determine the vulnerability type
+        vuln_type = self._determine_vulnerability_type(node_id)
+        if vuln_type == 'unknown':
+            vuln_type = self._determine_vulnerability_type(function_name)
+        
+        # Then map to sink type
+        return self._determine_sink_type_from_vuln_type(vuln_type)
+    
+    def _determine_sink_type_from_vuln_type(self, vuln_type: str) -> str:
+        """
+        Determine sink type from vulnerability type.
+        
+        Args:
+            vuln_type: The vulnerability type
+            
+        Returns:
+            A string representing the sink type
+        """
+        sink_type_map = {
+            'sql_injection': 'sql_operation',
+            'xss': 'template_rendering',
+            'command_injection': 'command_execution',
+            'path_traversal': 'file_operation',
+            'deserialization': 'deserialization',
+            'csrf': 'csrf_vulnerable',
+            'ssrf': 'http_request',
+            'open_redirect': 'url_redirect'
+        }
+        
+        return sink_type_map.get(vuln_type, 'unknown')
+    
     def _is_compatible_source_sink_pair(self, source_type: str, sink_type: str, vuln_type: str) -> bool:
         """
         Checks if a given source-sink pair is compatible for taint analysis
@@ -2317,7 +2578,7 @@ class CallGraphBuilder:
                                 'source_type': 'external_scanner',
                                 'source_file': normalized_path,
                                 'sink': node_id,
-                                'sink_type': self._determine_sink_type_from_vuln_type(vuln_type),
+                                'sink_type': self._determine_sink_type(node_id, node_data.get('function_name', '')),
                                 'sink_file': normalized_path,
                                 'sink_function': node_data.get('function_name', ''),
                                 'vulnerability_type': vuln_type,
@@ -2397,26 +2658,3 @@ class CallGraphBuilder:
         
         # Default to unknown
         return 'unknown'
-    
-    def _determine_sink_type_from_vuln_type(self, vuln_type: str) -> str:
-        """
-        Determine sink type from vulnerability type.
-        
-        Args:
-            vuln_type: The vulnerability type
-            
-        Returns:
-            A string representing the sink type
-        """
-        sink_type_map = {
-            'sql_injection': 'sql_operation',
-            'xss': 'template_rendering',
-            'command_injection': 'command_execution',
-            'path_traversal': 'file_operation',
-            'deserialization': 'deserialization',
-            'csrf': 'csrf_vulnerable',
-            'ssrf': 'http_request',
-            'open_redirect': 'url_redirect'
-        }
-        
-        return sink_type_map.get(vuln_type, 'unknown')

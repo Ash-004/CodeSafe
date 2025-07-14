@@ -8,6 +8,7 @@ from .graph.data_flow_builder import DataFlowBuilder
 from .graph.function_summary_builder import FunctionSummaryBuilder
 from .graph.control_flow_constraints import ControlFlowConstraintBuilder
 from .framework_analyzers.web_framework_analyzer import WebFrameworkAnalyzer
+from ..llm.agents.taint_analyzer import TaintAnalyzerAgent
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -24,22 +25,25 @@ class AdvancedAnalysisEngine:
     This engine provides a unified interface to all these analysis components.
     """
     
-    def __init__(self, ast_parser=None, call_graph_builder=None):
+    def __init__(self, ast_parser=None, call_graph_builder=None, llm_client=None):
         """
         Initialize the advanced analysis engine.
         
         Args:
             ast_parser: The AST parser for code analysis
             call_graph_builder: The call graph builder for the program
+            llm_client: LLM client for enhanced analysis
         """
         self.ast_parser = ast_parser
         self.call_graph_builder = call_graph_builder
+        self.llm_client = llm_client
         
         # Initialize the analysis components
         self.data_flow_builder = DataFlowBuilder(ast_parser)
         self.function_summary_builder = FunctionSummaryBuilder(data_flow_builder=self.data_flow_builder)
         self.control_flow_constraint_builder = ControlFlowConstraintBuilder(ast_parser)
         self.web_framework_analyzer = WebFrameworkAnalyzer(ast_parser=ast_parser)
+        self.taint_analyzer = TaintAnalyzerAgent(llm_client=llm_client) if llm_client else None
         
         # Analysis results
         self.call_graph = None
@@ -47,6 +51,7 @@ class AdvancedAnalysisEngine:
         self.function_cfgs = {}
         self.function_summaries = {}
         self.web_framework = None
+        self.enhanced_vulnerabilities = []
     
     def analyze(self, target_path: str, output_path: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -84,9 +89,18 @@ class AdvancedAnalysisEngine:
         self.function_summaries = self.function_summary_builder.build_all_function_summaries(self.call_graph)
         logger.info(f"Generated summaries for {len(self.function_summaries)} functions")
         
-        # Step 6: Find potential vulnerabilities
-        vulnerabilities = self._find_vulnerabilities()
-        logger.info(f"Found {len(vulnerabilities)} potential vulnerabilities")
+        # Step 6: Enhanced taint analysis with IFDS solver
+        if self.taint_analyzer:
+            enhanced_analysis = self.taint_analyzer.analyze_with_ifds(self.call_graph, self.function_dfgs)
+            self.enhanced_vulnerabilities = enhanced_analysis.get('vulnerabilities', [])
+            logger.info(f"Enhanced IFDS analysis found {len(self.enhanced_vulnerabilities)} vulnerabilities")
+        
+        # Step 7: Find additional vulnerabilities using traditional methods
+        traditional_vulnerabilities = self._find_vulnerabilities()
+        logger.info(f"Traditional analysis found {len(traditional_vulnerabilities)} vulnerabilities")
+        
+        # Combine and deduplicate vulnerabilities
+        all_vulnerabilities = self._merge_vulnerability_results(self.enhanced_vulnerabilities, traditional_vulnerabilities)
         
         # Prepare results
         results = {
@@ -98,7 +112,12 @@ class AdvancedAnalysisEngine:
             "function_summaries": len(self.function_summaries),
             "data_flow_graphs": len(self.function_dfgs),
             "control_flow_graphs": len(self.function_cfgs),
-            "vulnerabilities": vulnerabilities
+            "vulnerabilities": all_vulnerabilities,
+            "enhanced_analysis": {
+                "ifds_vulnerabilities": len(self.enhanced_vulnerabilities),
+                "traditional_vulnerabilities": len(traditional_vulnerabilities),
+                "total_unique": len(all_vulnerabilities)
+            }
         }
         
         # Save results to file if specified
@@ -411,4 +430,58 @@ class AdvancedAnalysisEngine:
             
         return self.control_flow_constraint_builder.analyze_path_feasibility(
             self.function_cfgs[function_id], path
-        ) 
+        )
+    
+    def _merge_vulnerability_results(self, enhanced_vulns: List[Dict], traditional_vulns: List[Dict]) -> List[Dict]:
+        """
+        Merge and deduplicate vulnerability results from different analysis methods.
+        
+        Args:
+            enhanced_vulns: Results from IFDS analysis
+            traditional_vulns: Results from traditional analysis
+            
+        Returns:
+            Merged and deduplicated vulnerability list
+        """
+        # Use a set to track unique vulnerabilities
+        seen_vulns = set()
+        merged_vulns = []
+        
+        # Add enhanced vulnerabilities first (higher priority)
+        for vuln in enhanced_vulns:
+            # Create a signature for deduplication
+            signature = (
+                vuln.get('vulnerability_type', ''),
+                vuln.get('sink', ''),
+                vuln.get('source', '')
+            )
+            
+            if signature not in seen_vulns:
+                seen_vulns.add(signature)
+                merged_vulns.append(vuln)
+        
+        # Add traditional vulnerabilities if not already found
+        for vuln in traditional_vulns:
+            signature = (
+                vuln.get('type', ''),
+                vuln.get('sink_node', ''),
+                vuln.get('file_path', '') + str(vuln.get('line_number', 0))
+            )
+            
+            if signature not in seen_vulns:
+                seen_vulns.add(signature)
+                # Convert to unified format
+                unified_vuln = {
+                    'vulnerability_type': vuln.get('type', 'UNKNOWN'),
+                    'severity': vuln.get('confidence', 'medium').upper() if isinstance(vuln.get('confidence'), str) else 'MEDIUM',
+                    'confidence': 0.7,  # Default confidence for traditional analysis
+                    'description': vuln.get('description', ''),
+                    'file_path': vuln.get('file_path', ''),
+                    'line_number': vuln.get('line_number', 0),
+                    'sink': vuln.get('sink_node', ''),
+                    'analysis_method': 'traditional'
+                }
+                merged_vulns.append(unified_vuln)
+        
+        logger.info(f"Merged {len(enhanced_vulns)} IFDS + {len(traditional_vulns)} traditional = {len(merged_vulns)} unique vulnerabilities")
+        return merged_vulns

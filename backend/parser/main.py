@@ -5,6 +5,7 @@ import argparse
 import logging
 import json
 import time
+from datetime import datetime
 from typing import Dict, Any, List
 import networkx as nx
 import matplotlib.pyplot as plt
@@ -79,7 +80,13 @@ def parse_args():
     parser.add_argument(
         "--django-analysis",
         action="store_true",
-        help="Perform detailed analysis for Django applications"
+        help="Perform detailed analysis for Django applications with enhanced sanitizer modeling"
+    )
+    
+    parser.add_argument(
+        "--enhanced-taint-analysis",
+        action="store_true",
+        help="Use IFDS/IDE solver for precise taint analysis (requires LLM)"
     )
     
     parser.add_argument(
@@ -164,10 +171,18 @@ def enrich_with_semgrep_results(graph: nx.DiGraph, semgrep_results_path: str) ->
 def analyze_target(target_path: str, output_path: str, security_analysis: bool = False, 
                   impact_analysis: bool = False, framework_detection: bool = False,
                   security_controls: bool = False, advanced_analysis: bool = False,
-                  django_analysis: bool = False, semgrep_results: str = None,
-                  run_semgrep: bool = False) -> Dict[str, Any]:
+                  django_analysis: bool = False, enhanced_taint_analysis: bool = False,
+                  semgrep_results: str = None, run_semgrep: bool = False) -> Dict[str, Any]:
     """Analyze the target path and generate a call graph."""
     start_time = time.time()
+    
+    # Initialize enhanced results container to collect ALL analysis results
+    enhanced_results = {
+        "ssa_alias_analysis": {},
+        "django_sanitizer_analysis": {},
+        "ifds_taint_analysis": {},
+        "advanced_analysis_summary": {}
+    }
     
     # Define directories to exclude from analysis
     EXCLUDE_DIRS = ['.git', '.venv', '__pycache__', 'node_modules', 'dist', 'build']
@@ -216,17 +231,65 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
         logger.error(f"Target path does not exist: {target_path}")
         sys.exit(1)
 
-    # Enrich the graph if it's a Django project
+    # Enhanced Django analysis with our new features
     if django_analysis:
-        logger.info("Performing Django-specific enrichment...")
+        logger.info("Performing enhanced Django-specific analysis...")
+        
+        # Initialize LLM client for Django sanitizer analysis
+        llm_client = None
+        try:
+            from backend.llm.vertex_client import VertexAIClient
+            llm_client = VertexAIClient()
+            logger.info("LLM client initialized for Django analysis")
+        except Exception as e:
+            logger.warning(f"Could not initialize LLM client for Django analysis: {e}")
+        
+        # Standard Django enrichment
         enricher = GraphEnricher(
             graph=call_graph,
             asts_absolute=call_graph_builder.ast_parser.parsed_files,
             project_root=target_path,
-            language='python' # Assuming python for Django
+            language='python'
         )
         call_graph = enricher.enrich()
-        logger.info("Django enrichment completed (includes Semgrep scan)")
+        
+        # Enhanced Django-specific taint analysis
+        if llm_client:
+            from backend.llm.agents.taint_analyzer import TaintAnalyzerAgent
+            django_taint_analyzer = TaintAnalyzerAgent(llm_client=llm_client)
+            
+            # FIRST: Run traditional taint flow detection to mark sources and sinks
+            logger.info("Running traditional taint flow detection to identify Django sources and sinks...")
+            traditional_django_flows = call_graph_builder.find_taint_flows()
+            logger.info(f"Traditional Django analysis identified {len([n for n, d in call_graph.nodes(data=True) if d.get('is_source', False)])} sources and {len([n for n, d in call_graph.nodes(data=True) if d.get('is_sink', False)])} sinks")
+            
+            # Get data flow graph from control flow graphs
+            django_data_flow_graph = None
+            if call_graph_builder.control_flow_graphs:
+                # Use the first available control flow graph as data flow graph
+                django_data_flow_graph = next(iter(call_graph_builder.control_flow_graphs.values()))
+            else:
+                # Fallback: use call graph as data flow graph
+                django_data_flow_graph = call_graph
+            
+            # Run Django-specific analysis on the properly marked call graph
+            django_results = django_taint_analyzer.analyze_with_ifds(
+                call_graph, 
+                django_data_flow_graph
+            )
+            
+            # Add Django-specific results to enhanced results
+            enhanced_results["django_enhanced_analysis"] = {
+                "django_vulnerabilities": django_results.get('vulnerabilities', []),
+                "sources_analyzed": django_results.get('sources_analyzed', 0),
+                "sinks_analyzed": django_results.get('sinks_analyzed', 0),
+                "sanitizers_found": django_results.get('sanitizers_found', 0),
+                "traditional_django_flows": len(traditional_django_flows)
+            }
+            
+            logger.info(f"Django enhanced analysis found {len(django_results.get('vulnerabilities', []))} vulnerabilities")
+        
+        logger.info("Django enrichment completed (includes Semgrep scan and enhanced analysis)")
 
     # Run Semgrep scan if requested AND not already run during Django enrichment
     if run_semgrep and not django_analysis:
@@ -255,25 +318,6 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
     elif semgrep_results and django_analysis:
         logger.info("Skipping separate Semgrep enrichment - already integrated during Django enrichment")
         
-    # Convert the call graph to a dictionary
-    graph_dict = call_graph_builder.to_dict()
-    
-    # Add metadata
-    graph_dict["metadata"] = {}
-    
-    # Add timing information
-    elapsed_time = time.time() - start_time
-    graph_dict["metadata"]["analysis_time"] = elapsed_time
-    
-    # Add files analyzed
-    graph_dict["metadata"]["files_analyzed"] = len(ast_parser.parsed_files)
-    
-    # Find entry points (nodes with no incoming "calls" edges)
-    entry_points = [
-        n for n, in_degree in call_graph.in_degree() if in_degree == 0
-    ]
-    graph_dict["metadata"]["entry_points"] = entry_points
-    
     # Perform security analysis if requested
     if security_analysis:
         logger.info("Performing security analysis...")
@@ -307,7 +351,8 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
                             call_graph.nodes[node_id]['vulnerabilities'].append(vuln_info)
                             logger.debug(f"Connected taint flow to endpoint {node_id}: {vuln_info}")
 
-        graph_dict["security_analysis"] = {
+        # Store security analysis results in enhanced_results
+        enhanced_results["security_analysis"] = {
             "taint_flows": taint_flows,
             "potential_vulnerabilities": len(taint_flows)
         }
@@ -316,7 +361,7 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
         if impact_analysis and taint_flows:
             logger.info("Performing vulnerability impact analysis...")
             impact_results = call_graph_builder.analyze_all_vulnerabilities()
-            graph_dict["impact_analysis"] = {
+            enhanced_results["impact_analysis"] = {
                 "results": impact_results,
                 "analyzed_vulnerabilities": len(impact_results)
             }
@@ -327,37 +372,167 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
                 if 'affected_functions' in result:
                     affected_functions.update(result['affected_functions'])
             
-            graph_dict["impact_analysis"]["summary"] = {
+            enhanced_results["impact_analysis"]["summary"] = {
                 "total_affected_functions": len(affected_functions),
                 "affected_functions": list(affected_functions)
             }
     
-    # Perform advanced analysis if requested
-    if advanced_analysis:
-        logger.info("Performing advanced analysis...")
+    # Enhanced standalone taint analysis
+    if enhanced_taint_analysis and not advanced_analysis:
+        logger.info("Performing enhanced IFDS taint analysis...")
         
-        # Initialize the advanced analysis engine
+        # FIRST: Run traditional taint flow detection to mark sources and sinks
+        logger.info("Running traditional taint flow detection to identify sources and sinks...")
+        traditional_taint_flows = call_graph_builder.find_taint_flows()
+        logger.info(f"Traditional analysis identified {len([n for n, d in call_graph.nodes(data=True) if d.get('is_source', False)])} sources and {len([n for n, d in call_graph.nodes(data=True) if d.get('is_sink', False)])} sinks")
+        
+        # Initialize LLM client
+        llm_client = None
+        try:
+            from backend.llm.vertex_client import VertexAIClient
+            llm_client = VertexAIClient()
+        except Exception as e:
+            logger.error(f"Enhanced taint analysis requires LLM client: {e}")
+            
+        if llm_client:
+            from backend.llm.agents.taint_analyzer import TaintAnalyzerAgent
+            taint_analyzer = TaintAnalyzerAgent(llm_client=llm_client)
+            
+            # Build data flow graphs from control flow analysis
+            data_flow_graphs = {}
+            
+            # Use the control flow graphs as the basis for data flow analysis
+            if hasattr(call_graph_builder, 'control_flow_graphs') and call_graph_builder.control_flow_graphs:
+                data_flow_graphs = call_graph_builder.control_flow_graphs
+            else:
+                # Fallback: Create data flow graphs from call graph structure
+                for file_path, file_info in ast_parser.parsed_files.items():
+                    if "normalized_ast" in file_info:
+                        import networkx as nx
+                        dfg = nx.DiGraph()
+                        
+                        # Create nodes based on call graph structure
+                        relevant_nodes = [n for n, d in call_graph.nodes(data=True) 
+                                        if d.get('file_path', '').endswith(file_path.split('/')[-1])]
+                        
+                        for node in relevant_nodes:
+                            node_data = call_graph.nodes[node]
+                            dfg.add_node(node, **node_data)
+                            
+                        # Add edges based on call relationships
+                        for source, target, edge_data in call_graph.edges(data=True):
+                            if source in relevant_nodes and target in relevant_nodes:
+                                dfg.add_edge(source, target, **edge_data)
+                                
+                        data_flow_graphs[file_path] = dfg
+            
+            # Run enhanced IFDS analysis on the properly marked graph
+            ifds_results = taint_analyzer.analyze_with_ifds(call_graph, data_flow_graphs)
+            
+            # Add to enhanced results
+            enhanced_results["enhanced_taint_analysis"] = {
+                "ifds_vulnerabilities": ifds_results.get('vulnerabilities', []),
+                "total_flows": ifds_results.get('total_flows', 0),
+                "sources_analyzed": ifds_results.get('sources_analyzed', 0),
+                "sinks_analyzed": ifds_results.get('sinks_analyzed', 0),
+                "sanitizers_found": ifds_results.get('sanitizers_found', 0),
+                "traditional_taint_flows": len(traditional_taint_flows)
+            }
+            
+            logger.info(f"Enhanced taint analysis found {len(ifds_results.get('vulnerabilities', []))} IFDS vulnerabilities")
+            logger.info(f"Traditional analysis found {len(traditional_taint_flows)} traditional taint flows")
+    if advanced_analysis:
+        logger.info("Performing enhanced advanced analysis...")
+        
+        # Try to initialize LLM client for enhanced features
+        llm_client = None
+        try:
+            from backend.llm.vertex_client import VertexAIClient
+            llm_client = VertexAIClient()
+            logger.info("LLM client initialized for enhanced analysis")
+        except Exception as e:
+            logger.warning(f"Could not initialize LLM client: {e}. Running without enhanced features.")
+        
+        # Initialize the enhanced analysis engine
         advanced_engine = AdvancedAnalysisEngine(
             ast_parser=ast_parser,
-            call_graph_builder=call_graph_builder
+            call_graph_builder=call_graph_builder,
+            llm_client=llm_client  # This enables our enhanced features
         )
         
-        # Perform the analysis
+        # Perform the enhanced analysis
         advanced_results = advanced_engine.analyze(
             target_path,
             output_path=f"{os.path.splitext(output_path)[0]}_advanced.json"
         )
         
-        # Add to the graph dictionary
-        graph_dict["advanced_analysis"] = {
+        # Add enhanced results to enhanced results collection
+        enhanced_results["advanced_analysis"] = {
             "function_summaries": advanced_results["function_summaries"],
             "data_flow_graphs": advanced_results["data_flow_graphs"],
             "control_flow_graphs": advanced_results["control_flow_graphs"],
             "vulnerabilities": advanced_results["vulnerabilities"],
-            "web_framework": advanced_results["web_framework"]
+            "web_framework": advanced_results["web_framework"],
+            "enhanced_analysis": advanced_results.get("enhanced_analysis", {})
         }
         
-        logger.info(f"Advanced analysis completed: found {len(advanced_results['vulnerabilities'])} potential vulnerabilities")
+        # Integrate enhanced vulnerabilities into the main call graph
+        enhanced_vulnerabilities = advanced_results.get("vulnerabilities", [])
+        for vuln in enhanced_vulnerabilities:
+            # Find corresponding nodes in the call graph and add vulnerability info
+            for node_id, node_data in call_graph.nodes(data=True):
+                if (node_data.get('file_path') == vuln.get('file_path') and
+                    node_data.get('line') == vuln.get('line_number')):
+                    
+                    if 'vulnerabilities' not in node_data:
+                        call_graph.nodes[node_id]['vulnerabilities'] = []
+                    
+                    # Add enhanced vulnerability with detailed analysis
+                    enhanced_vuln_info = {
+                        'type': vuln.get('vulnerability_type', 'unknown'),
+                        'severity': vuln.get('severity', 'medium'),
+                        'confidence': vuln.get('confidence', 0.5),
+                        'description': vuln.get('description', ''),
+                        'analysis_method': vuln.get('analysis_method', 'enhanced'),
+                        'source': vuln.get('source', ''),
+                        'sink': vuln.get('sink', ''),
+                        'django_analysis': vuln.get('django_analysis', {}),
+                        'ifds_analysis': vuln.get('analysis_method') == 'IFDS'
+                    }
+                    call_graph.nodes[node_id]['vulnerabilities'].append(enhanced_vuln_info)
+                    
+                    # Mark node as having enhanced analysis
+                    call_graph.nodes[node_id]['enhanced_analysis'] = True
+        
+        logger.info(f"Enhanced analysis completed: found {len(enhanced_vulnerabilities)} vulnerabilities")
+        logger.info(f"Analysis methods used: {advanced_results.get('enhanced_analysis', {})}")
+        
+        # NOTE: Call graph already updated with enhanced vulnerabilities above
+        # No need to overwrite graph_dict here
+    
+    # Now build the FINAL graph_dict with ALL results
+    graph_dict = call_graph_builder.to_dict()
+    
+    # Add metadata
+    graph_dict["metadata"] = {}
+    
+    # Add timing information
+    elapsed_time = time.time() - start_time
+    graph_dict["metadata"]["analysis_time"] = elapsed_time
+    
+    # Add files analyzed
+    graph_dict["metadata"]["files_analyzed"] = len(ast_parser.parsed_files)
+    
+    # Find entry points (nodes with no incoming "calls" edges)
+    entry_points = [
+        n for n, in_degree in call_graph.in_degree() if in_degree == 0
+    ]
+    graph_dict["metadata"]["entry_points"] = entry_points
+    graph_dict["metadata"]["analysis_timestamp"] = datetime.now().isoformat()
+    graph_dict["metadata"]["target_path"] = target_path
+    
+    # Add ALL enhanced analysis results
+    graph_dict["enhanced_analysis"] = enhanced_results
     
     # Add results from custom analyzers
     for analyzer in call_graph_builder.custom_analyzers:
@@ -627,6 +802,7 @@ def main():
         security_controls=args.security_controls,
         advanced_analysis=args.advanced_analysis,
         django_analysis=args.django_analysis,
+        enhanced_taint_analysis=args.enhanced_taint_analysis,
         semgrep_results=args.semgrep_results,
         run_semgrep=args.run_semgrep
     )

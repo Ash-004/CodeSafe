@@ -539,7 +539,7 @@ class DataFlowBuilder:
     
     def _analyze_aliases(self, function_node: Node, variables: Dict, defs: Dict, dfg: nx.DiGraph) -> Dict:
         """
-        Analyze variable aliases in a function.
+        Enhanced SSA-based alias analysis to reduce false positives.
         
         Args:
             function_node: The function AST node
@@ -548,45 +548,147 @@ class DataFlowBuilder:
             dfg: Data flow graph
             
         Returns:
-            Dict of alias information
+            Dict of alias information with enhanced analysis
         """
         aliases = {}
+        alias_sets = {}  # Equivalence classes of aliased variables
+        points_to = {}   # Points-to information for each variable
+        
+        def add_alias_relationship(lhs: str, rhs: str, alias_type: str = 'direct'):
+            """Add an alias relationship and update equivalence classes."""
+            aliases[lhs] = {'target': rhs, 'type': alias_type}
+            
+            # Update equivalence classes
+            lhs_set = alias_sets.get(lhs, {lhs})
+            rhs_set = alias_sets.get(rhs, {rhs})
+            merged_set = lhs_set | rhs_set
+            
+            for var in merged_set:
+                alias_sets[var] = merged_set
+        
+        def analyze_assignment(node):
+            """Analyze assignment for various alias patterns."""
+            lhs_node = node.child_by_field_name('left')
+            rhs_node = node.child_by_field_name('right')
+            
+            if not lhs_node or not rhs_node:
+                return
+            
+            lhs = self._extract_variable_name(lhs_node)
+            if not lhs:
+                return
+            
+            # Handle different types of assignments
+            if rhs_node.type == 'identifier':
+                # Direct alias: x = y
+                rhs = rhs_node.text.decode('utf-8')
+                add_alias_relationship(lhs, rhs, 'direct')
+                
+            elif rhs_node.type == 'attribute':
+                # Field access: x = obj.field
+                obj_path = self._extract_attribute_chain(rhs_node)
+                if obj_path:
+                    points_to[lhs] = obj_path
+                    add_alias_relationship(lhs, obj_path, 'field_access')
+                    
+            elif rhs_node.type == 'subscript':
+                # Array/dict access: x = arr[idx]
+                obj_node = rhs_node.child_by_field_name('value')
+                if obj_node and obj_node.type == 'identifier':
+                    obj_name = obj_node.text.decode('utf-8')
+                    add_alias_relationship(lhs, obj_name, 'indexed_access')
+                    
+            elif rhs_node.type == 'call':
+                # Function call: x = func()
+                # Check for factory methods that create aliases
+                func_node = rhs_node.child_by_field_name('function')
+                if func_node:
+                    func_name = self._extract_function_name(func_node)
+                    if func_name in ['copy', 'deepcopy', 'clone']:
+                        # These create new objects, not aliases
+                        pass
+                    else:
+                        # Method calls might return references
+                        if '.' in func_name:
+                            base_obj = func_name.split('.')[0]
+                            add_alias_relationship(lhs, base_obj, 'method_result')
         
         def traverse(node):
             if node.type == 'assignment':
-                # Extract the left and right-hand sides
-                lhs = None
-                rhs = None
-                
-                for child in node.children:
-                    if child.type == 'identifier' and not lhs:
-                        lhs = child.text.decode('utf-8')
-                    elif child.type == 'right' and child.children:
-                        for rchild in child.children:
-                            if rchild.type == 'identifier':
-                                rhs = rchild.text.decode('utf-8')
-                                break
-                
-                if lhs and rhs and rhs in variables:
-                    # Record the alias relationship
-                    aliases[lhs] = rhs
-                    
-                    # Add alias edge to the DFG
-                    if lhs in variables and rhs in variables:
-                        lhs_ver = variables[lhs]
-                        rhs_ver = variables[rhs]
-                        lhs_ssa = f"{lhs}_{lhs_ver}"
-                        rhs_ssa = f"{rhs}_{rhs_ver}"
-                        
-                        if lhs_ssa in defs and rhs_ssa in defs:
-                            dfg.add_edge(defs[rhs_ssa], defs[lhs_ssa], type='alias')
+                analyze_assignment(node)
+            elif node.type == 'augmented_assignment':
+                # Handle += -= etc., which modify in place
+                lhs_node = node.child_by_field_name('left')
+                if lhs_node:
+                    lhs = self._extract_variable_name(lhs_node)
+                    if lhs in alias_sets:
+                        # All variables in the alias set are affected
+                        for aliased_var in alias_sets[lhs]:
+                            add_alias_relationship(aliased_var, lhs, 'mutation')
             
             # Recursively process children
             for child in node.children:
                 traverse(child)
         
         traverse(function_node)
-        return aliases
+        
+        # Update DFG with alias edges
+        self._add_alias_edges_to_dfg(aliases, alias_sets, defs, dfg)
+        
+        return {
+            'aliases': aliases,
+            'alias_sets': alias_sets,
+            'points_to': points_to
+        }
+    
+    def _extract_variable_name(self, node: Node) -> str:
+        """Extract variable name from various node types."""
+        if node.type == 'identifier':
+            return node.text.decode('utf-8')
+        elif node.type == 'attribute':
+            return self._extract_attribute_chain(node)
+        elif node.type == 'subscript':
+            value_node = node.child_by_field_name('value')
+            if value_node:
+                return self._extract_variable_name(value_node)
+        return None
+    
+    def _extract_function_name(self, node: Node) -> str:
+        """Extract function name from a function call node."""
+        if node.type == 'identifier':
+            return node.text.decode('utf-8')
+        elif node.type == 'attribute':
+            return self._extract_attribute_chain(node)
+        return None
+    
+    def _add_alias_edges_to_dfg(self, aliases: Dict, alias_sets: Dict, defs: Dict, dfg: nx.DiGraph):
+        """Add enhanced alias edges to the data flow graph."""
+        for var, alias_info in aliases.items():
+            target = alias_info['target']
+            alias_type = alias_info['type']
+            
+            # Find all SSA versions of both variables
+            var_versions = [k for k in defs.keys() if k.startswith(f"{var}_")]
+            target_versions = [k for k in defs.keys() if k.startswith(f"{target}_")]
+            
+            # Add alias edges between relevant versions
+            for var_ssa in var_versions:
+                for target_ssa in target_versions:
+                    if var_ssa in defs and target_ssa in defs:
+                        dfg.add_edge(defs[target_ssa], defs[var_ssa], 
+                                   type='alias', alias_type=alias_type,
+                                   strength=self._compute_alias_strength(alias_type))
+    
+    def _compute_alias_strength(self, alias_type: str) -> float:
+        """Compute alias strength based on type for precision."""
+        strength_map = {
+            'direct': 1.0,         # x = y
+            'field_access': 0.8,   # x = obj.field
+            'indexed_access': 0.6, # x = arr[i]
+            'method_result': 0.4,  # x = obj.method()
+            'mutation': 0.9        # x += y affects aliases
+        }
+        return strength_map.get(alias_type, 0.5)
     
     def _add_data_flow_edges(self, defs: Dict, uses: Dict, dfg: nx.DiGraph):
         """

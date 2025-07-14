@@ -1,0 +1,117 @@
+{
+  "django_orm_safety_rules": {
+    "safe_patterns": [
+      {
+        "pattern": "Model.objects.filter(**kwargs)",
+        "description": "Django ORM filter with keyword arguments",
+        "safety_level": "high",
+        "applies_to": ["SQL_INJECTION"]
+      },
+      {
+        "pattern": "Model.objects.get(**kwargs)",
+        "description": "Django ORM get with keyword arguments",
+        "safety_level": "high",
+        "applies_to": ["SQL_INJECTION"]
+      },
+      {
+        "pattern": "Model.objects.create(**kwargs)",
+        "description": "Django ORM create with keyword arguments",
+        "safety_level": "high",
+        "applies_to": ["SQL_INJECTION"]
+      },
+      {
+        "pattern": "Model.objects.update(**kwargs)",
+        "description": "Django ORM update with keyword arguments",
+        "safety_level": "high",
+        "applies_to": ["SQL_INJECTION"]
+      },
+      {
+        "pattern": "Model.objects.raw(query, params=[])",
+        "description": "Django ORM raw query with parameters",
+        "safety_level": "high",
+        "applies_to": ["SQL_INJECTION"],
+        "requires_params": true
+      },
+      {
+        "pattern": "connection.execute(query, params)",
+        "description": "Django database connection with parameters",
+        "safety_level": "high",
+        "applies_to": ["SQL_INJECTION"],
+        "requires_params": true
+      }
+    ],
+    "unsafe_patterns": [
+      {
+        "pattern": "Model.objects.raw(query)",
+        "description": "Django ORM raw query without parameters",
+        "safety_level": "unsafe",
+        "applies_to": ["SQL_INJECTION"]
+      },
+      {
+        "pattern": "Model.objects.extra(where=[query])",
+        "description": "Django ORM extra with raw where clause",
+        "safety_level": "unsafe",
+        "applies_to": ["SQL_INJECTION"]
+      },
+      {
+        "pattern": "cursor.execute(query)",
+        "description": "Raw database cursor without parameters",
+        "safety_level": "unsafe",
+        "applies_to": ["SQL_INJECTION"]
+      }
+    ],
+    "sanitization_functions": {
+      "html_escape": {
+        "functions": ["django.utils.html.escape", "html.escape", "cgi.escape"],
+        "applies_to": ["XSS"],
+        "safety_level": "high"
+      },
+      "url_encoding": {
+        "functions": ["django.utils.http.urlencode", "urllib.parse.quote"],
+        "applies_to": ["XSS", "HEADER_INJECTION"],
+        "safety_level": "medium"
+      },
+      "template_autoescape": {
+        "patterns": ["{% autoescape on %}", "mark_safe()"],
+        "applies_to": ["XSS"],
+        "safety_level": "high",
+        "notes": "mark_safe() can be dangerous if misused"
+      },
+      "path_validation": {
+        "functions": ["os.path.abspath", "os.path.realpath", "pathlib.Path.resolve"],
+        "applies_to": ["PATH_TRAVERSAL"],
+        "safety_level": "high"
+      },
+      "command_escaping": {
+        "functions": ["shlex.quote", "subprocess.run", "subprocess.call"],
+        "applies_to": ["COMMAND_INJECTION"],
+        "safety_level": "high",
+        "notes": "subprocess with shell=False is safe"
+      }
+    },
+    "framework_specific": {
+      "django_forms": {
+        "cleaned_data_access": {
+          "pattern": "form.cleaned_data['field']",
+          "safety_level": "high",
+          "applies_to": ["XSS", "SQL_INJECTION"],
+          "description": "Django form cleaned data is automatically validated"
+        },
+        "form_validation": {
+          "methods": ["clean_<field>", "clean", "is_valid"],
+          "safety_level": "high",
+          "applies_to": ["ALL"],
+          "description": "Django form validation methods"
+        }
+      },
+      "django_serializers": {
+        "serializer_validation": {
+          "methods": ["is_valid", "validated_data"],
+          "safety_level": "high",
+          "applies_to": ["ALL"],
+          "description": "Django REST framework serializer validation"
+        }
+      }
+    }
+  }
+}

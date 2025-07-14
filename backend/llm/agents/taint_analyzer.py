@@ -1,15 +1,150 @@
 import logging
 import json
+import re
+import os
 from typing import Dict, Any, Optional, List
 
 from backend.llm.agents.base import BaseAgent
 from backend.llm.agents.knowledge_repository import KnowledgeRepository
+from backend.llm.agents.ifds_solver_enhanced import EnhancedIFDSSolver
 
 # Setup logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+
+class DjangoSanitizerAnalyzer:
+    """Context-specific sanitizer analysis for Django applications."""
+    
+    def __init__(self):
+        self.rules = self._load_django_rules()
+    
+    def _load_django_rules(self) -> Dict:
+        """Load Django-specific sanitizer rules."""
+        rules_path = os.path.join(os.path.dirname(__file__), 'django_sanitizer_rules.json')
+        try:
+            with open(rules_path, 'r') as f:
+                return json.load(f)
+        except FileNotFoundError:
+            logger.warning(f"Django sanitizer rules not found at {rules_path}")
+            return {"django_orm_safety_rules": {"safe_patterns": [], "unsafe_patterns": []}}
+    
+    def analyze_django_safety(self, code_snippet: str, vulnerability_type: str) -> Dict[str, Any]:
+        """
+        Analyze Django code for context-specific safety patterns.
+        
+        Args:
+            code_snippet: Code to analyze
+            vulnerability_type: Type of vulnerability to check
+            
+        Returns:
+            Dict with safety analysis results
+        """
+        rules = self.rules.get("django_orm_safety_rules", {})
+        
+        # Check safe patterns
+        safe_matches = []
+        for pattern_info in rules.get("safe_patterns", []):
+            if vulnerability_type in pattern_info.get("applies_to", []):
+                if self._matches_pattern(code_snippet, pattern_info):
+                    safe_matches.append(pattern_info)
+        
+        # Check unsafe patterns
+        unsafe_matches = []
+        for pattern_info in rules.get("unsafe_patterns", []):
+            if vulnerability_type in pattern_info.get("applies_to", []):
+                if self._matches_pattern(code_snippet, pattern_info):
+                    unsafe_matches.append(pattern_info)
+        
+        # Check sanitization functions
+        sanitizer_matches = []
+        for sanitizer_type, sanitizer_info in rules.get("sanitization_functions", {}).items():
+            if vulnerability_type in sanitizer_info.get("applies_to", []):
+                for func in sanitizer_info.get("functions", []):
+                    if func in code_snippet:
+                        sanitizer_matches.append({
+                            'type': sanitizer_type,
+                            'function': func,
+                            'safety_level': sanitizer_info.get('safety_level', 'medium')
+                        })
+        
+        # Compute overall safety score
+        safety_score = self._compute_safety_score(safe_matches, unsafe_matches, sanitizer_matches)
+        
+        return {
+            'is_safe': safety_score > 0.7,
+            'safety_score': safety_score,
+            'safe_patterns': safe_matches,
+            'unsafe_patterns': unsafe_matches,
+            'sanitizers': sanitizer_matches,
+            'recommendation': self._generate_recommendation(safe_matches, unsafe_matches, sanitizer_matches)
+        }
+    
+    def _matches_pattern(self, code: str, pattern_info: Dict) -> bool:
+        """Check if code matches a specific pattern."""
+        pattern = pattern_info.get("pattern", "")
+        
+        # Convert pattern to regex for flexible matching
+        # Handle Django ORM patterns
+        if "Model.objects." in pattern:
+            # Extract the method name
+            method = pattern.split(".")[-1].split("(")[0]
+            django_pattern = rf"[\w\.]+\.objects\.{method}\s*\("
+            return bool(re.search(django_pattern, code))
+        
+        # Handle function call patterns
+        if "(" in pattern:
+            func_name = pattern.split("(")[0]
+            func_pattern = rf"{re.escape(func_name)}\s*\("
+            return bool(re.search(func_pattern, code))
+        
+        # Simple substring match for other patterns
+        return pattern in code
+    
+    def _compute_safety_score(self, safe_matches: List, unsafe_matches: List, sanitizer_matches: List) -> float:
+        """Compute overall safety score based on matches."""
+        score = 0.5  # neutral baseline
+        
+        # Add points for safe patterns
+        for match in safe_matches:
+            level = match.get('safety_level', 'medium')
+            if level == 'high':
+                score += 0.3
+            elif level == 'medium':
+                score += 0.2
+            else:
+                score += 0.1
+        
+        # Subtract points for unsafe patterns
+        for match in unsafe_matches:
+            score -= 0.4
+        
+        # Add points for sanitizers
+        for match in sanitizer_matches:
+            level = match.get('safety_level', 'medium')
+            if level == 'high':
+                score += 0.25
+            elif level == 'medium':
+                score += 0.15
+            else:
+                score += 0.1
+        
+        return max(0.0, min(1.0, score))
+    
+    def _generate_recommendation(self, safe_matches: List, unsafe_matches: List, sanitizer_matches: List) -> str:
+        """Generate security recommendation based on analysis."""
+        if unsafe_matches:
+            return f"Security risk detected: {unsafe_matches[0].get('description', 'Unknown pattern')}. Use parameterized queries or ORM methods."
+        
+        if not safe_matches and not sanitizer_matches:
+            return "No Django safety patterns detected. Consider using Django ORM methods or explicit sanitization."
+        
+        if safe_matches:
+            return f"Good: Using safe Django pattern - {safe_matches[0].get('description', 'Safe pattern detected')}"
+        
+        return "Sanitization detected but verify it's appropriate for the context."
 
 
 class TaintAnalyzerAgent(BaseAgent):
@@ -73,6 +208,7 @@ class TaintAnalyzerAgent(BaseAgent):
         self.knowledge_repository = knowledge_repository
         self.callgraph_client = callgraph_client
         self.project_root = project_root
+        self.django_analyzer = DjangoSanitizerAnalyzer()  # Add Django-specific analyzer
         
         self.sanitization_keywords = {
             "SQL Injection": [
@@ -184,7 +320,7 @@ class TaintAnalyzerAgent(BaseAgent):
 
     def analyze_sanitization(self, path_nodes: List[Dict], vulnerability_type: str, full_path_code: str) -> Dict[str, Any]:
         """
-        Analyze a callgraph path for sanitization.
+        Enhanced sanitization analysis with Django-specific context.
 
         Args:
             path_nodes: List of nodes in the callgraph path.
@@ -192,8 +328,23 @@ class TaintAnalyzerAgent(BaseAgent):
             full_path_code: The concatenated code snippets along the path.
 
         Returns:
-            Dictionary with sanitization analysis.
+            Dictionary with enhanced sanitization analysis.
         """
+        # First, use Django-specific analysis
+        django_analysis = self.django_analyzer.analyze_django_safety(full_path_code, vulnerability_type)
+        
+        # If Django analysis is confident, use it
+        if django_analysis['safety_score'] > 0.8 or django_analysis['safety_score'] < 0.3:
+            return {
+                'is_sanitized': django_analysis['is_safe'],
+                'reason': django_analysis['recommendation'],
+                'confidence': django_analysis['safety_score'],
+                'analysis_type': 'django_specific',
+                'safe_patterns': django_analysis['safe_patterns'],
+                'sanitizers': django_analysis['sanitizers']
+            }
+        
+        # Fallback to LLM analysis with Django context
         prompt = f"""
         Analyze the following code path to determine if it contains adequate sanitization or validation
         to prevent a {vulnerability_type} vulnerability. The data flows from the first snippet to the last.
@@ -201,7 +352,15 @@ class TaintAnalyzerAgent(BaseAgent):
         Code Path:
         {full_path_code}
 
-        Based on the code, is the input properly sanitized or validated for {vulnerability_type}?
+        Django-specific analysis found:
+        - Safety score: {django_analysis['safety_score']:.2f}
+        - Safe patterns: {len(django_analysis['safe_patterns'])}
+        - Sanitizers: {django_analysis['sanitizers']}
+        - Recommendation: {django_analysis['recommendation']}
+
+        Based on the code and Django context, is the input properly sanitized or validated for {vulnerability_type}?
+        Consider Django ORM safety, form validation, and framework-specific sanitization.
+        
         Provide a direct 'true' or 'false' answer for 'is_sanitized', a brief 'reason' for your conclusion,
         and a 'confidence' score (0.0 to 1.0).
         Format your response as a JSON object.
@@ -209,10 +368,27 @@ class TaintAnalyzerAgent(BaseAgent):
         messages = [{"role": "user", "content": prompt}]
         try:
             response = self._call_llm(messages, response_format={"type": "json_object"})
-            return json.loads(response.text)
+            llm_result = json.loads(response.text)
+            
+            # Combine Django and LLM analysis
+            combined_confidence = (django_analysis['safety_score'] + llm_result.get('confidence', 0.5)) / 2
+            
+            return {
+                'is_sanitized': llm_result.get('is_sanitized', False),
+                'reason': llm_result.get('reason', 'Unknown'),
+                'confidence': combined_confidence,
+                'analysis_type': 'combined',
+                'django_analysis': django_analysis,
+                'llm_analysis': llm_result
+            }
         except (json.JSONDecodeError, AttributeError) as e:
             logger.error(f"Failed to get or parse LLM response for sanitization analysis: {e}")
-            return {"is_sanitized": False, "reason": "Failed to analyze sanitization.", "confidence": 0.0}
+            return {
+                'is_sanitized': django_analysis['is_safe'],
+                'reason': django_analysis['recommendation'],
+                'confidence': django_analysis['safety_score'],
+                'analysis_type': 'django_fallback'
+            }
 
     def generate_exploit_payload(self, vulnerability_type: str, context: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -284,27 +460,973 @@ class TaintAnalyzerAgent(BaseAgent):
             "code_snippet": code
         }
 
-def create_taint_analyzer(
-    llm_client,
-    knowledge_repository: Optional[KnowledgeRepository] = None,
-    callgraph_client=None,
-    project_root: Optional[str] = None
-) -> TaintAnalyzerAgent:
-    """
-    Factory function to create a TaintAnalyzerAgent.
-    
-    Args:
-        llm_client: LLM client for agent reasoning.
-        knowledge_repository: Shared knowledge repository.
-        callgraph_client: Client for accessing the callgraph.
-        project_root: Root directory of the project.
+    def analyze_with_ifds(self, call_graph, data_flow_graph) -> Dict[str, Any]:
+        """
+        Enhanced taint analysis using IFDS solver with complete path tracing.
         
-    Returns:
-        An instance of TaintAnalyzerAgent.
-    """
-    return TaintAnalyzerAgent(
-        llm_client=llm_client,
-        knowledge_repository=knowledge_repository,
-        callgraph_client=callgraph_client,
-        project_root=project_root,
-    ) 
+        Args:
+            call_graph: Program call graph
+            data_flow_graph: Combined data flow graph
+            
+        Returns:
+            Dict with detailed IFDS analysis results
+        """
+        logger.info("Starting enhanced IFDS-based taint analysis")
+        
+        # Initialize IFDS solver
+        ifds_solver = EnhancedIFDSSolver(call_graph, data_flow_graph)
+        
+        # Extract and mark sources in the call graph (not data flow graph)
+        sources = self._extract_and_mark_sources(call_graph)
+        for source in sources:
+            ifds_solver.add_source(
+                variable=source['variable'],
+                node=source['node_id'],
+                source_type=source['taint_type']
+            )
+        
+        # Extract and mark sinks in the call graph (not data flow graph)
+        sinks = self._extract_and_mark_sinks(call_graph)
+        for sink in sinks:
+            ifds_solver.add_sink(
+                variable=sink['variable'],
+                node=sink['node_id'],
+                sink_type=sink['taint_type']
+            )
+            
+        # Extract sanitizers for statistics
+        sanitizers = self._extract_sanitizers(call_graph)
+        
+        # Run enhanced IFDS analysis
+        flows = ifds_solver.solve()
+        
+        # Mark all nodes involved in taint flows
+        self._mark_tainted_nodes_in_graph(call_graph, flows)
+        
+        # Convert flows to detailed vulnerability reports
+        vulnerabilities = []
+        for flow in flows:
+            # Get detailed path information
+            source_info = flow.get('source', {})
+            sink_info = flow.get('sink', {})
+            
+            path_analysis = self._trace_complete_path(call_graph, source_info, sink_info)
+            
+            # Enhanced vulnerability report with complete path information
+            vulnerability = {
+                'id': f"vuln_{len(vulnerabilities)}",
+                'vulnerability_type': sink_info.get('type', 'unknown'),
+                'severity': self._compute_enhanced_severity(flow),
+                'confidence': 0.8,  # High confidence from IFDS
+                'description': self._generate_detailed_description(flow),
+                'source': source_info,
+                'sink': sink_info,
+                'complete_path': flow.get('path', []),
+                'path_snippets': path_analysis.get('path_snippets', []),
+                'tainted_variables': [source_info.get('variable', '')],
+                'intermediate_functions': [],
+                'data_transformations': [],
+                'sanitization_attempts': [],
+                'attack_surface': self._analyze_attack_surface(flow),
+                'is_feasible': True,
+                'analysis_method': 'Enhanced_IFDS',
+                'cwe_id': self._get_cwe_id(sink_info.get('type', 'unknown')),
+                'recommendations': self._generate_specific_recommendations(flow),
+                'path_complexity': {
+                    'length': flow.get('path_length', 0),
+                    'alternative_paths': 0,
+                    'transformation_count': 0
+                }
+            }
+            vulnerabilities.append(vulnerability)
+        
+        logger.info(f"Enhanced IFDS analysis found {len(vulnerabilities)} detailed vulnerabilities")
+        
+        return {
+            'vulnerabilities': vulnerabilities,
+            'total_flows': len(flows),
+            'sources_analyzed': len(sources),
+            'sinks_analyzed': len(sinks),
+            'sanitizers_found': len(sanitizers),
+            'detailed_analysis': True,
+            'analysis_statistics': {
+                'nodes_marked_as_sources': len([n for n, d in call_graph.nodes(data=True) if d.get('is_source')]),
+                'nodes_marked_as_sinks': len([n for n, d in call_graph.nodes(data=True) if d.get('is_sink')]),
+                'nodes_marked_as_tainted': len([n for n, d in call_graph.nodes(data=True) if d.get('is_tainted')]),
+                'functions_in_taint_paths': len(set().union(*[v.get('intermediate_functions', []) for v in vulnerabilities]))
+            }
+        }
+    
+    def _extract_and_mark_sources(self, call_graph) -> List[Dict[str, Any]]:
+        """Extract taint sources and properly mark them in the graph."""
+        sources = []
+        
+        for node_id, node_data in call_graph.nodes(data=True):
+            # Identify sources based on patterns
+            if self._is_taint_source(node_id, node_data):
+                # Mark the node as a source
+                call_graph.nodes[node_id]['is_source'] = True
+                call_graph.nodes[node_id]['is_tainted'] = True
+                call_graph.nodes[node_id]['source_type'] = self._classify_source_type(node_id)
+                
+                source_info = {
+                    'function': node_data.get('function_name', 'unknown'),
+                    'variable': self._extract_variable_name(node_id),
+                    'taint_type': self._infer_taint_type(node_id, node_data),
+                    'line': node_data.get('line', 0),
+                    'file': node_data.get('file_path', ''),
+                    'node_id': node_id
+                }
+                sources.append(source_info)
+                logger.debug(f"Marked source: {node_id}")
+        
+        logger.info(f"Found and marked {len(sources)} taint sources")
+        return sources
+    
+    def _extract_and_mark_sinks(self, call_graph) -> List[Dict[str, Any]]:
+        """Extract taint sinks and properly mark them in the graph."""
+        sinks = []
+        
+        for node_id, node_data in call_graph.nodes(data=True):
+            # Debug: Log all nodes being checked
+            logger.debug(f"Checking node for sink: {node_id}")
+            
+            # Identify sinks based on patterns
+            if self._is_taint_sink(node_id, node_data):
+                # Mark the node as a sink
+                call_graph.nodes[node_id]['is_sink'] = True
+                call_graph.nodes[node_id]['sink_type'] = self._classify_detailed_sink_type(node_id)
+                
+                sink_info = {
+                    'function': node_data.get('function_name', 'unknown'),
+                    'variable': self._extract_variable_name(node_id),
+                    'taint_type': self._infer_sink_vulnerability_type(node_id, node_data),
+                    'line': node_data.get('line', 0),
+                    'file': node_data.get('file_path', ''),
+                    'node_id': node_id,
+                    'operation': self._extract_sink_operation(node_id)
+                }
+                sinks.append(sink_info)
+                logger.debug(f"Marked sink: {node_id}")
+            else:
+                # Debug: Log why this node wasn't considered a sink
+                if 'execute' in node_id.lower():
+                    logger.debug(f"Node with 'execute' not detected as sink: {node_id}")
+        
+        logger.info(f"Found and marked {len(sinks)} taint sinks")
+        return sinks
+    
+    def _extract_sanitizers(self, call_graph) -> List[Dict[str, Any]]:
+        """Extract sanitizer functions from the call graph."""
+        sanitizers = []
+        
+        sanitizer_patterns = [
+            r'escape\s*\(',
+            r'quote\s*\(',
+            r'html\.escape',
+            r'shlex\.quote'
+        ]
+        
+        for node_id, node_data in call_graph.nodes(data=True):
+            node_code = node_data.get('code', '')
+            
+            for pattern in sanitizer_patterns:
+                if re.search(pattern, node_code, re.IGNORECASE):
+                    sanitizers.append({
+                        'node_id': node_id,
+                        'sanitizer_type': 'sanitizer',
+                        'function_name': node_data.get('function_name', 'unknown')
+                    })
+                    call_graph.nodes[node_id]['is_sanitizer'] = True
+                    break
+                    
+        return sanitizers
+    
+    def _extract_and_mark_sanitizers(self, call_graph) -> List[Dict[str, Any]]:
+        """Extract taint sinks and properly mark them in the graph."""
+        sanitizers = []
+        
+        for node_id, node_data in call_graph.nodes(data=True):
+            # Identify sinks based on patterns
+            if self._is_sanitizer(node_id, node_data):
+                # Mark the node as a sink
+                call_graph.nodes[node_id]['is_sanitizer'] = True
+                call_graph.nodes[node_id]['sanitizer_type'] = self._classify_sanitizer_type(node_id)
+                
+                sanitizer_info = {
+                    'function': node_data.get('function_name', 'unknown'),
+                    'variable': self._extract_variable_name(node_id),
+                    'taint_type': self._infer_sanitizer_target_type(node_id, node_data),
+                    'line': node_data.get('line', 0),
+                    'file': node_data.get('file_path', ''),
+                    'node_id': node_id,
+                    'effectiveness': self._assess_sanitizer_effectiveness_detailed(node_id)
+                }
+                sanitizers.append(sanitizer_info)
+                logger.debug(f"Marked sanitizer: {node_id}")
+        
+        logger.info(f"Found and marked {len(sanitizers)} sanitizers")
+        return sanitizers
+    
+    def _extract_sanitizers(self, call_graph) -> List[Dict[str, Any]]:
+        """Extract sanitizer functions from the call graph."""
+        sanitizers = []
+        
+        # Define common sanitizer patterns
+        sanitizer_patterns = [
+            r'escape\s*\(',
+            r'quote\s*\(',
+            r'html\.escape',
+            r'django\.utils\.html\.escape',
+            r'django\.db\.connection\.ops\.quote_name',
+            r'shlex\.quote',
+            r'html\.escape',
+            r'urllib\.parse\.quote',
+            r're\.escape'
+        ]
+        
+        for node_id, node_data in call_graph.nodes(data=True):
+            node_code = node_data.get('code', '')
+            
+            for pattern in sanitizer_patterns:
+                if re.search(pattern, node_code, re.IGNORECASE):
+                    sanitizers.append({
+                        'node_id': node_id,
+                        'sanitizer_type': self._classify_sanitizer_type(pattern),
+                        'function_name': node_data.get('function_name', 'unknown'),
+                        'line': node_data.get('line', 0),
+                        'code': node_code
+                    })
+                    # Mark node as sanitizer
+                    call_graph.nodes[node_id]['is_sanitizer'] = True
+                    break
+                    
+        return sanitizers
+        
+    def _classify_sanitizer_type(self, pattern: str) -> str:
+        """Classify the type of sanitizer function."""
+        if 'html' in pattern.lower():
+            return 'html_sanitizer'
+        elif 'quote' in pattern.lower():
+            return 'sql_sanitizer'
+        elif 'escape' in pattern.lower():
+            return 'general_sanitizer'
+        else:
+            return 'unknown_sanitizer'
+    
+    def _mark_tainted_nodes_in_graph(self, call_graph, flows: List[Dict[str, Any]]):
+        """Mark all nodes involved in taint flows as tainted with comprehensive information."""
+        tainted_nodes = set()
+        
+        for flow in flows:
+            flow_id = flow.get('id', 'unknown')
+            vuln_type = flow.get('vulnerability_type', 'unknown')
+            
+            # Mark source nodes
+            source_info = flow.get('source', {})
+            source_node_id = source_info.get('node_id', '')
+            if source_node_id and source_node_id in call_graph.nodes:
+                call_graph.nodes[source_node_id]['is_source'] = True
+                call_graph.nodes[source_node_id]['is_tainted'] = True
+                call_graph.nodes[source_node_id]['source_type'] = source_info.get('type', 'unknown')
+                call_graph.nodes[source_node_id]['taint_flows'] = call_graph.nodes[source_node_id].get('taint_flows', [])
+                call_graph.nodes[source_node_id]['taint_flows'].append(flow_id)
+                tainted_nodes.add(source_node_id)
+            
+            # Mark sink nodes
+            sink_info = flow.get('sink', {})
+            sink_node_id = sink_info.get('node_id', '')
+            if sink_node_id and sink_node_id in call_graph.nodes:
+                call_graph.nodes[sink_node_id]['is_sink'] = True
+                call_graph.nodes[sink_node_id]['sink_type'] = sink_info.get('type', self._classify_detailed_sink_type(sink_node_id))
+                call_graph.nodes[sink_node_id]['vulnerability_type'] = vuln_type
+                call_graph.nodes[sink_node_id]['taint_flows'] = call_graph.nodes[sink_node_id].get('taint_flows', [])
+                call_graph.nodes[sink_node_id]['taint_flows'].append(flow_id)
+                tainted_nodes.add(sink_node_id)
+            
+            # Mark nodes in complete path
+            complete_path = flow.get('complete_path', [])
+            for step in complete_path:
+                node_id = step.get('node_id', '')
+                if not node_id:
+                    continue
+                
+                # Find exact or similar nodes in the graph
+                matching_nodes = []
+                if node_id in call_graph.nodes:
+                    matching_nodes.append(node_id)
+                else:
+                    # Try to find similar nodes
+                    for graph_node_id in call_graph.nodes:
+                        if (self._nodes_are_similar(node_id, graph_node_id) or 
+                            self._extract_variable_name(node_id) in graph_node_id):
+                            matching_nodes.append(graph_node_id)
+                
+                # Mark all matching nodes
+                for match_node_id in matching_nodes:
+                    call_graph.nodes[match_node_id]['is_tainted'] = True
+                    call_graph.nodes[match_node_id]['taint_flows'] = call_graph.nodes[match_node_id].get('taint_flows', [])
+                    call_graph.nodes[match_node_id]['taint_flows'].append(flow_id)
+                    call_graph.nodes[match_node_id]['step_in_flow'] = step.get('step', -1)
+                    call_graph.nodes[match_node_id]['node_type_in_flow'] = step.get('node_type', 'intermediate')
+                    
+                    # Mark specific properties based on node type
+                    node_type = step.get('node_type', 'intermediate')
+                    if node_type == 'sanitizer':
+                        call_graph.nodes[match_node_id]['is_sanitizer'] = True
+                        call_graph.nodes[match_node_id]['sanitizer_type'] = self._classify_sanitizer_type(match_node_id)
+                    
+                    tainted_nodes.add(match_node_id)
+            
+            # Mark tainted variables more precisely
+            tainted_variables = flow.get('tainted_variables', [])
+            for var in tainted_variables:
+                for node_id, node_data in call_graph.nodes(data=True):
+                    # More precise variable matching
+                    if (var == self._extract_variable_name(node_id) or 
+                        var in node_id or 
+                        node_id.startswith(var + '.')):
+                        call_graph.nodes[node_id]['is_tainted'] = True
+                        call_graph.nodes[node_id]['tainted_variable'] = var
+                        call_graph.nodes[node_id]['taint_flows'] = call_graph.nodes[node_id].get('taint_flows', [])
+                        call_graph.nodes[node_id]['taint_flows'].append(flow_id)
+                        tainted_nodes.add(node_id)
+        
+        # Post-processing: ensure all nodes in taint flows have correct flags
+        self._ensure_consistent_node_flags(call_graph, tainted_nodes)
+        
+        logger.info(f"Marked {len(tainted_nodes)} nodes as tainted in graph")
+    
+    def _nodes_are_similar(self, node1: str, node2: str) -> bool:
+        """Check if two node IDs represent similar operations."""
+        # Remove line numbers and normalize
+        clean1 = re.sub(r':\d+', '', node1).strip()
+        clean2 = re.sub(r':\d+', '', node2).strip()
+        
+        # Check for similar function calls
+        if '(' in clean1 and '(' in clean2:
+            func1 = clean1.split('(')[0]
+            func2 = clean2.split('(')[0]
+            return func1 == func2
+        
+        # Check for similar variable names
+        var1 = self._extract_variable_name(clean1)
+        var2 = self._extract_variable_name(clean2)
+        return var1 == var2 and var1 != 'unknown'
+    
+    def _ensure_consistent_node_flags(self, call_graph, tainted_nodes: set):
+        """Ensure all nodes have consistent flags based on their content."""
+        for node_id in tainted_nodes:
+            node_data = call_graph.nodes.get(node_id, {})
+            
+            # Ensure source nodes are marked correctly
+            if self._is_taint_source(node_id, node_data) and not node_data.get('is_source', False):
+                call_graph.nodes[node_id]['is_source'] = True
+                call_graph.nodes[node_id]['source_type'] = self._classify_source_type(node_id)
+            
+            # Ensure sink nodes are marked correctly
+            if self._is_taint_sink(node_id, node_data) and not node_data.get('is_sink', False):
+                call_graph.nodes[node_id]['is_sink'] = True
+                call_graph.nodes[node_id]['sink_type'] = self._classify_detailed_sink_type(node_id)
+            
+            # Ensure sanitizer nodes are marked correctly
+            if self._is_sanitizer(node_id, node_data) and not node_data.get('is_sanitizer', False):
+                call_graph.nodes[node_id]['is_sanitizer'] = True
+                call_graph.nodes[node_id]['sanitizer_type'] = self._classify_sanitizer_type(node_id)
+    
+    def _is_taint_source(self, node_id: str, node_data: Dict[str, Any]) -> bool:
+        """Check if a node represents a taint source."""
+        node_lower = node_id.lower()
+        return any(pattern in node_lower for pattern in [
+            'request.get', 'request.post', 'request.files', 'request.headers',
+            'input(', 'sys.argv', 'os.environ', 'request.form',
+            'request.json', 'request.data', 'request.cookies'
+        ])
+    
+    def _is_taint_sink(self, node_id: str, node_data: Dict[str, Any]) -> bool:
+        """Check if a node represents a taint sink."""
+        node_lower = node_id.lower()
+        return any(pattern in node_lower for pattern in [
+            'raw(', 'execute(', 'execute_call', 'cursor.execute', 'render(', 
+            'eval(', 'exec(', 'system(', 'subprocess.', 'open(', 'file(',
+            'response.write', 'print(', 'format(', 'httpresponse'
+        ])
+    
+    def _is_sanitizer(self, node_id: str, node_data: Dict[str, Any]) -> bool:
+        """Check if a node represents a sanitizer."""
+        node_lower = node_id.lower()
+        return any(pattern in node_lower for pattern in [
+            'escape(', 'clean(', 'sanitize(', 'validate(',
+            'filter(', 'strip(', 'bleach.', 'html.escape'
+        ])
+    
+    def _classify_detailed_sink_type(self, node_id: str) -> str:
+        """Classify sink into detailed type with comprehensive patterns."""
+        node_lower = node_id.lower()
+        
+        # SQL-related sinks
+        if any(pattern in node_lower for pattern in [
+            'raw(', 'execute(', 'cursor.execute', 'query(', 'sql',
+            'connection.execute', 'db.execute', '.execute_sql'
+        ]):
+            return 'sql_execution'
+        
+        # Template/HTML rendering sinks
+        elif any(pattern in node_lower for pattern in [
+            'render(', 'render_template', 'template.render', 'html',
+            'response.write', 'httpresponse', 'render_to_response'
+        ]):
+            return 'template_rendering'
+        
+        # Code execution sinks
+        elif any(pattern in node_lower for pattern in [
+            'eval(', 'exec(', 'compile(', 'execfile('
+        ]):
+            return 'code_execution'
+        
+        # Command execution sinks
+        elif any(pattern in node_lower for pattern in [
+            'system(', 'subprocess', 'popen(', 'call(', 'run(',
+            'os.system', 'commands.', 'shell=true'
+        ]):
+            return 'command_execution'
+        
+        # File operation sinks
+        elif any(pattern in node_lower for pattern in [
+            'open(', 'file(', 'writefile', 'readfile', 'os.path',
+            'pathlib', 'copyfile', 'movefile'
+        ]):
+            return 'file_operation'
+        
+        # HTTP response sinks
+        elif any(pattern in node_lower for pattern in [
+            'response.write', 'print(', 'output', 'echo',
+            'response.content', 'httpresponse'
+        ]):
+            return 'http_response'
+        
+        # URL/Redirect sinks
+        elif any(pattern in node_lower for pattern in [
+            'redirect(', 'url_for', 'reverse(', 'location',
+            'httpresponseredirect'
+        ]):
+            return 'url_redirect'
+        
+        # Cookie sinks
+        elif any(pattern in node_lower for pattern in [
+            'set_cookie', 'cookie', 'session['
+        ]):
+            return 'cookie_sink'
+        
+        # Log sinks
+        elif any(pattern in node_lower for pattern in [
+            'log(', 'logger.', 'logging.', 'print('
+        ]):
+            return 'logging_sink'
+        
+        # Email sinks
+        elif any(pattern in node_lower for pattern in [
+            'send_mail', 'email', 'smtp', 'message.send'
+        ]):
+            return 'email_sink'
+        
+        # LDAP sinks
+        elif any(pattern in node_lower for pattern in [
+            'ldap', 'search_s', 'bind'
+        ]):
+            return 'ldap_sink'
+        
+        # XML sinks
+        elif any(pattern in node_lower for pattern in [
+            'xml', 'parse(', 'etree', 'dom'
+        ]):
+            return 'xml_sink'
+        
+        else:
+            # Try to infer from context
+            if 'format(' in node_lower or '%' in node_id:
+                return 'string_formatting'
+            elif '+' in node_id and any(term in node_lower for term in ['query', 'sql', 'select']):
+                return 'sql_concatenation'
+            else:
+                return 'unknown_sink'
+    
+    def _extract_sink_operation(self, node_id: str) -> str:
+        """Extract the specific operation from sink node ID."""
+        # Extract the operation name from the node ID
+        if '.' in node_id:
+            parts = node_id.split('.')
+            return parts[-1] if parts else 'unknown'
+        return node_id
+    
+    def _compute_enhanced_severity(self, flow: Dict[str, Any]) -> str:
+        """Compute severity based on enhanced flow analysis."""
+        vuln_type = flow.get('vulnerability_type', 'unknown')
+        confidence = flow.get('confidence', 0.5)
+        has_sanitization = len(flow.get('sanitization_attempts', [])) > 0
+        
+        # Base severity by vulnerability type
+        base_severity = {
+            'sql_injection': 'critical',
+            'command_injection': 'critical',
+            'xss': 'medium',
+            'path_traversal': 'high'
+        }.get(vuln_type, 'medium')
+        
+        # Adjust based on sanitization and confidence
+        if has_sanitization and confidence < 0.7:
+            severity_map = {'critical': 'high', 'high': 'medium', 'medium': 'low', 'low': 'info'}
+            return severity_map.get(base_severity, base_severity)
+        
+        return base_severity
+    
+    def _generate_detailed_description(self, flow: Dict[str, Any]) -> str:
+        """Generate detailed description for the vulnerability."""
+        vuln_type = flow.get('vulnerability_type', 'unknown')
+        source = flow.get('source', {})
+        sink = flow.get('sink', {})
+        path_length = len(flow.get('complete_path', []))
+        
+        descriptions = {
+            'sql_injection': f"SQL injection vulnerability detected: User input from {source.get('type', 'unknown source')} flows through {path_length} intermediate steps to a SQL execution sink ({sink.get('type', 'unknown')}). This could allow an attacker to execute arbitrary SQL commands.",
+            'xss': f"Cross-site scripting (XSS) vulnerability detected: User input from {source.get('type', 'unknown source')} flows through {path_length} steps to HTML output ({sink.get('type', 'unknown')}). This could allow script injection in user browsers.",
+            'command_injection': f"Command injection vulnerability detected: User input from {source.get('type', 'unknown source')} flows through {path_length} steps to command execution ({sink.get('type', 'unknown')}). This could allow arbitrary command execution.",
+            'path_traversal': f"Path traversal vulnerability detected: User input from {source.get('type', 'unknown source')} flows through {path_length} steps to file system operation ({sink.get('type', 'unknown')}). This could allow unauthorized file access."
+        }
+        
+        return descriptions.get(vuln_type, f"Potential {vuln_type} vulnerability detected with {path_length} intermediate steps.")
+    
+    def _get_cwe_id(self, vuln_type: str) -> str:
+        """Get CWE ID for vulnerability type."""
+        cwe_map = {
+            'sql_injection': 'CWE-89',
+            'xss': 'CWE-79',
+            'command_injection': 'CWE-78',
+            'path_traversal': 'CWE-22',
+            'xxe': 'CWE-611',
+            'ssrf': 'CWE-918'
+        }
+        return cwe_map.get(vuln_type, 'CWE-20')
+    
+    def _generate_specific_recommendations(self, flow: Dict[str, Any]) -> List[Dict[str, str]]:
+        """Generate specific recommendations based on flow analysis."""
+        vuln_type = flow.get('vulnerability_type', 'unknown')
+        
+        recommendations = {
+            'sql_injection': [
+                {
+                    'title': 'Use parameterized queries',
+                    'description': 'Replace raw SQL with parameterized queries or ORM methods',
+                    'code_example': 'User.objects.filter(username=username)  # Instead of raw SQL'
+                },
+                {
+                    'title': 'Input validation',
+                    'description': 'Validate and sanitize all user input',
+                    'code_example': 'from django.core.validators import validate_slug'
+                }
+            ],
+            'xss': [
+                {
+                    'title': 'Use template auto-escaping',
+                    'description': 'Ensure Django template auto-escaping is enabled',
+                    'code_example': '{{ user_input|escape }} or use |safe only for trusted content'
+                },
+                {
+                    'title': 'Content Security Policy',
+                    'description': 'Implement CSP headers to prevent script injection',
+                    'code_example': "response['Content-Security-Policy'] = \"default-src 'self'\""
+                }
+            ]
+        }
+        
+        return recommendations.get(vuln_type, [
+            {
+                'title': 'Input validation and sanitization',
+                'description': 'Validate and sanitize all user input before use',
+                'code_example': 'Always validate user input according to expected format'
+            }
+        ])
+    
+    def _extract_variable_name(self, node_id: str) -> str:
+        """Extract variable name from node ID."""
+        # Handle various node ID formats
+        if '=' in node_id:
+            # Assignment node: "var = expression"
+            return node_id.split('=')[0].strip()
+        elif '.' in node_id:
+            # Method call or attribute access
+            parts = node_id.split('.')
+            # Return the object being accessed
+            return parts[0] if parts else 'unknown'
+        elif '(' in node_id:
+            # Function call - extract variable if it's an assignment target
+            if '=' in node_id:
+                return node_id.split('=')[0].strip()
+            # Otherwise return the function name
+            return node_id.split('(')[0].strip()
+        else:
+            # Simple variable name
+            return node_id
+    
+    def _infer_taint_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
+        """Infer the type of taint from node information."""
+        node_lower = node_id.lower()
+        
+        # Check for specific input sources
+        if any(pattern in node_lower for pattern in ['request.get', 'request.post']):
+            return 'user_input'
+        elif 'request.files' in node_lower:
+            return 'file_upload'
+        elif 'request.headers' in node_lower:
+            return 'http_headers'
+        elif 'request.cookies' in node_lower:
+            return 'cookies'
+        elif any(pattern in node_lower for pattern in ['sys.argv', 'os.environ']):
+            return 'environment'
+        else:
+            return 'generic_input'
+    
+    def _classify_source_type(self, node_id: str) -> str:
+        """Classify the type of taint source."""
+        node_lower = node_id.lower()
+        
+        if 'request.get' in node_lower:
+            return 'http_get_parameter'
+        elif 'request.post' in node_lower:
+            return 'http_post_parameter'
+        elif 'request.files' in node_lower:
+            return 'file_upload'
+        elif 'request.json' in node_lower:
+            return 'json_input'
+        elif 'request.headers' in node_lower:
+            return 'http_headers'
+        elif 'request.cookies' in node_lower:
+            return 'http_cookies'
+        elif 'sys.argv' in node_lower:
+            return 'command_line_argument'
+        elif 'os.environ' in node_lower:
+            return 'environment_variable'
+        else:
+            return 'unknown_source'
+    
+    def _infer_sink_vulnerability_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
+        """Infer vulnerability type from sink node."""
+        node_lower = node_id.lower()
+        
+        if any(pattern in node_lower for pattern in ['raw(', 'execute(', 'cursor.execute']):
+            return 'sql_injection'
+        elif any(pattern in node_lower for pattern in ['render(', 'response.write', 'print(']):
+            return 'xss'
+        elif any(pattern in node_lower for pattern in ['eval(', 'exec(', 'system(', 'subprocess']):
+            return 'command_injection'
+        elif any(pattern in node_lower for pattern in ['open(', 'file(', 'os.path']):
+            return 'path_traversal'
+        else:
+            return 'unknown_vulnerability'
+    
+    def _classify_sanitizer_type(self, node_id: str) -> str:
+        """Classify the type of sanitizer."""
+        node_lower = node_id.lower()
+        
+        if any(pattern in node_lower for pattern in ['escape(', 'html.escape']):
+            return 'html_escape'
+        elif 'bleach' in node_lower:
+            return 'html_sanitizer'
+        elif any(pattern in node_lower for pattern in ['validate(', 'clean(']):
+            return 'input_validator'
+        elif 'strip(' in node_lower:
+            return 'string_sanitizer'
+        else:
+            return 'unknown_sanitizer'
+    
+    def _infer_sanitizer_target_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
+        """Infer what type of vulnerability the sanitizer targets."""
+        node_lower = node_id.lower()
+        
+        if any(pattern in node_lower for pattern in ['html', 'escape', 'bleach']):
+            return 'xss'
+        elif any(pattern in node_lower for pattern in ['sql', 'quote', 'param']):
+            return 'sql_injection'
+        elif any(pattern in node_lower for pattern in ['shell', 'command']):
+            return 'command_injection'
+        elif any(pattern in node_lower for pattern in ['path', 'file']):
+            return 'path_traversal'
+        else:
+            return 'generic'
+    
+    def _assess_sanitizer_effectiveness_detailed(self, node_id: str) -> Dict[str, Any]:
+        """Assess the effectiveness of a sanitizer in detail."""
+        node_lower = node_id.lower()
+        
+        # High effectiveness sanitizers
+        if any(pattern in node_lower for pattern in ['bleach.clean', 'html.escape', 'django.utils.html.escape']):
+            return {'level': 'high', 'confidence': 0.9, 'reason': 'Well-known effective sanitizer'}
+        
+        # Medium effectiveness sanitizers
+        elif any(pattern in node_lower for pattern in ['strip(', 'replace(', 'filter(']):
+            return {'level': 'medium', 'confidence': 0.6, 'reason': 'Basic sanitization, may have bypasses'}
+        
+        # Low effectiveness or unknown
+        else:
+            return {'level': 'low', 'confidence': 0.3, 'reason': 'Unknown or potentially ineffective sanitizer'}
+    
+    def _trace_complete_path(self, call_graph, source_node: str, sink_node: str) -> Dict[str, Any]:
+        """
+        Trace the complete path from source to sink with detailed information.
+        """
+        import networkx as nx
+        
+        try:
+            # Find all simple paths from source to sink
+            paths = list(nx.all_simple_paths(call_graph, source_node, sink_node, cutoff=10))
+            
+            if not paths:
+                return {'complete_path': [], 'path_found': False}
+            
+            # Use the shortest path for analysis (can be extended to analyze all paths)
+            shortest_path = min(paths, key=len)
+            
+            complete_path = []
+            path_snippets = []
+            tainted_variables = set()
+            intermediate_functions = set()
+            data_transformations = []
+            
+            for i, node_id in enumerate(shortest_path):
+                node_data = call_graph.nodes.get(node_id, {})
+                
+                step_info = {
+                    'step': i,
+                    'node_id': node_id,
+                    'function': node_data.get('function_name', 'unknown'),
+                    'file': node_data.get('file_path', ''),
+                    'line': node_data.get('line', 0),
+                    'statement_id': node_data.get('statement_id', ''),
+                    'node_type': self._classify_node_type(node_id, node_data),
+                    'code_snippet': node_data.get('code', ''),
+                    'variables': self._extract_variables_from_node(node_id)
+                }
+                
+                complete_path.append(step_info)
+                
+                # Collect code snippets
+                if step_info['code_snippet']:
+                    path_snippets.append({
+                        'step': i,
+                        'code': step_info['code_snippet'],
+                        'location': f"{step_info['file']}:{step_info['line']}"
+                    })
+                
+                # Track tainted variables
+                tainted_variables.update(step_info['variables'])
+                
+                # Track intermediate functions
+                if step_info['function'] != 'unknown':
+                    intermediate_functions.add(step_info['function'])
+                
+                # Detect data transformations
+                if i > 0:
+                    transformation = self._detect_data_transformation(
+                        shortest_path[i-1], node_id, call_graph
+                    )
+                    if transformation:
+                        data_transformations.append(transformation)
+            
+            return {
+                'complete_path': complete_path,
+                'path_found': True,
+                'path_length': len(shortest_path),
+                'path_snippets': path_snippets,
+                'tainted_variables': list(tainted_variables),
+                'intermediate_functions': list(intermediate_functions),
+                'data_transformations': data_transformations,
+                'alternative_paths_count': len(paths) - 1
+            }
+            
+        except Exception as e:
+            logger.error(f"Error tracing path from {source_node} to {sink_node}: {e}")
+            return {'complete_path': [], 'path_found': False, 'error': str(e)}
+    
+    def _classify_node_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
+        """Classify the type of node in the data flow."""
+        if self._is_taint_source(node_id, node_data):
+            return 'source'
+        elif self._is_taint_sink(node_id, node_data):
+            return 'sink'
+        elif self._is_sanitizer(node_id, node_data):
+            return 'sanitizer'
+        elif '=' in node_id:
+            return 'assignment'
+        elif '(' in node_id:
+            return 'function_call'
+        elif any(op in node_id for op in ['+', '-', '*', '/', '%']):
+            return 'arithmetic_operation'
+        elif any(op in node_id for op in ['==', '!=', '<', '>', '<=', '>=']):
+            return 'comparison'
+        else:
+            return 'intermediate'
+    
+    def _extract_variables_from_node(self, node_id: str) -> List[str]:
+        """Extract all variables referenced in a node."""
+        variables = []
+        
+        # Handle assignment statements
+        if '=' in node_id:
+            parts = node_id.split('=')
+            # Left side - assigned variable
+            left_side = parts[0].strip()
+            variables.append(left_side)
+            
+            # Right side - used variables (simplified extraction)
+            right_side = parts[1].strip() if len(parts) > 1 else ''
+            # Extract simple variable names (could be enhanced with AST parsing)
+            import re
+            var_pattern = r'\b[a-zA-Z_][a-zA-Z0-9_]*\b'
+            right_vars = re.findall(var_pattern, right_side)
+            variables.extend([v for v in right_vars if not v in ['True', 'False', 'None']])
+        
+        # Handle function calls
+        elif '(' in node_id:
+            # Extract variables passed as arguments (simplified)
+            import re
+            var_pattern = r'\b[a-zA-Z_][a-zA-Z0-9_]*\b'
+            vars_in_call = re.findall(var_pattern, node_id)
+            variables.extend([v for v in vars_in_call if not v in ['True', 'False', 'None']])
+        
+        return list(set(variables))  # Remove duplicates
+    
+    def _detect_data_transformation(self, prev_node: str, curr_node: str, call_graph) -> Optional[Dict[str, Any]]:
+        """Detect if data is transformed between two nodes."""
+        prev_data = call_graph.nodes.get(prev_node, {})
+        curr_data = call_graph.nodes.get(curr_node, {})
+        
+        # Look for common transformation patterns
+        if any(op in curr_node for op in ['+', 'format(', 'join(', 'replace(']):
+            return {
+                'type': 'string_manipulation',
+                'operation': self._extract_operation(curr_node),
+                'from_node': prev_node,
+                'to_node': curr_node,
+                'potentially_safe': self._is_safe_transformation(curr_node)
+            }
+        elif any(func in curr_node for func in ['encode(', 'decode(', 'escape(', 'unescape(']):
+            return {
+                'type': 'encoding_transformation',
+                'operation': self._extract_operation(curr_node),
+                'from_node': prev_node,
+                'to_node': curr_node,
+                'potentially_safe': True
+            }
+        elif any(func in curr_node for func in ['strip(', 'clean(', 'sanitize(']):
+            return {
+                'type': 'sanitization_attempt',
+                'operation': self._extract_operation(curr_node),
+                'from_node': prev_node,
+                'to_node': curr_node,
+                'potentially_safe': True
+            }
+        
+        return None
+    
+    def _extract_operation(self, node_id: str) -> str:
+        """Extract the main operation from a node ID."""
+        if '(' in node_id:
+            return node_id.split('(')[0].split('.')[-1]
+        elif any(op in node_id for op in ['+', '-', '*', '/']):
+            for op in ['+', '-', '*', '/']:
+                if op in node_id:
+                    return f"arithmetic_{op}"
+        return 'unknown_operation'
+    
+    def _is_safe_transformation(self, node_id: str) -> bool:
+        """Check if a transformation is potentially safe."""
+        safe_operations = ['escape(', 'encode(', 'sanitize(', 'clean(', 'validate(']
+        return any(op in node_id.lower() for op in safe_operations)
+    
+    def _analyze_sanitization_in_path(self, path_analysis: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Analyze sanitization attempts found in the complete path."""
+        sanitization_attempts = []
+        
+        complete_path = path_analysis.get('complete_path', [])
+        for step in complete_path:
+            if step.get('node_type') == 'sanitizer':
+                sanitization_attempts.append({
+                    'step': step.get('step', 0),
+                    'function': step.get('function', 'unknown'),
+                    'line': step.get('line', 0),
+                    'operation': self._extract_operation(step.get('node_id', '')),
+                    'effectiveness': self._assess_sanitizer_effectiveness_detailed(step.get('node_id', '')),
+                    'code_snippet': step.get('code_snippet', '')
+                })
+        
+        # Also check data transformations for sanitization
+        transformations = path_analysis.get('data_transformations', [])
+        for transform in transformations:
+            if transform.get('type') == 'sanitization_attempt':
+                sanitization_attempts.append({
+                    'step': -1,  # Not directly mapped to a step
+                    'function': 'transformation',
+                    'operation': transform.get('operation', 'unknown'),
+                    'effectiveness': {'level': 'medium', 'confidence': 0.6},
+                    'potentially_safe': transform.get('potentially_safe', False)
+                })
+        
+        return sanitization_attempts
+    
+    def _analyze_attack_surface(self, path_analysis: Dict[str, Any]) -> Dict[str, Any]:
+        """Analyze the attack surface based on the complete path."""
+        complete_path = path_analysis.get('complete_path', [])
+        
+        if not complete_path:
+            return {'accessible': False, 'entry_points': [], 'complexity': 'unknown'}
+        
+        # Analyze entry points
+        entry_points = []
+        for step in complete_path:
+            if step.get('node_type') == 'source':
+                entry_points.append({
+                    'type': self._classify_source_type(step.get('node_id', '')),
+                    'location': f"{step.get('file', '')}:{step.get('line', 0)}",
+                    'function': step.get('function', 'unknown')
+                })
+        
+        # Assess complexity
+        path_length = len(complete_path)
+        transformation_count = len(path_analysis.get('data_transformations', []))
+        
+        if path_length <= 2:
+            complexity = 'low'
+        elif path_length <= 5:
+            complexity = 'medium'
+        else:
+            complexity = 'high'
+        
+        # Check if publicly accessible
+        publicly_accessible = any(
+            'request.' in step.get('node_id', '').lower() or 
+            'http' in step.get('node_id', '').lower()
+            for step in complete_path[:2]  # Check first two steps
+        )
+        
+        return {
+            'accessible': publicly_accessible,
+            'entry_points': entry_points,
+            'complexity': complexity,
+            'path_length': path_length,
+            'transformation_count': transformation_count,
+            'requires_authentication': self._check_authentication_requirement(complete_path)
+        }
+    
+    def _check_authentication_requirement(self, complete_path: List[Dict[str, Any]]) -> bool:
+        """Check if the vulnerability path requires authentication."""
+        # Look for authentication-related patterns in the path
+        auth_patterns = ['login', 'authenticate', 'session', 'token', 'permission']
+        
+        for step in complete_path:
+            node_id = step.get('node_id', '').lower()
+            function_name = step.get('function', '').lower()
+            
+            if any(pattern in node_id or pattern in function_name for pattern in auth_patterns):
+                return True
+        
+        return False
