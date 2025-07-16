@@ -2,6 +2,8 @@ import logging
 from typing import Dict, Any, Optional, List
 from backend.llm.agents.base import BaseAgent
 from backend.llm.agents.knowledge_repository import KnowledgeRepository
+import datetime
+import json
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -176,6 +178,87 @@ class BusinessLogicAgent(BaseAgent):
         # If we don't have a hypothesis_id or knowledge repository, just return the analysis
         return analysis_result
 
+    async def analyze_async(self, input_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Asynchronous version of analyze method for enhanced performance.
+        
+        Args:
+            input_data: Dictionary containing code_snippet and context
+            
+        Returns:
+            Dictionary with analysis results
+        """
+        code_snippet = input_data.get("code_snippet", "")
+        context = input_data.get("context", "")
+        
+        if not code_snippet:
+            return {"status": "error", "message": "Missing code snippet for business logic analysis."}
+        
+        # Use async LLM call for business logic analysis
+        try:
+            prompt = f"""
+            Analyze the following code for potential business logic vulnerabilities:
+            
+            Code:
+            {code_snippet}
+            
+            Context:
+            {context}
+            
+            Look for:
+            1. Feature abuse opportunities (e.g., using discount codes multiple times)
+            2. State machine flaws (e.g., bypassing required steps)
+            3. Race conditions (e.g., timing windows for duplicate actions)
+            4. Economic consequences (e.g., manipulating pricing, inventory)
+            5. Business rule violations (e.g., unauthorized access to resources)
+            
+            For each potential vulnerability found, provide:
+            - A clear description of the flaw
+            - The potential impact
+            - How an attacker might exploit it
+            - Suggested remediation
+            
+            Format your response as a JSON object with the following structure:
+            {{
+                "vulnerabilities": [
+                    {{
+                        "title": "Brief title",
+                        "description": "Detailed description of the vulnerability",
+                        "impact": "Potential impact on the business",
+                        "exploitation": "How this could be exploited",
+                        "remediation": "Suggested fix"
+                    }}
+                ],
+                "summary": "Overall assessment summary"
+            }}
+            """
+            
+            messages = [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": prompt}
+            ]
+            
+            response = await self.async_call_llm(messages, response_format={"type": "json_object"})
+            response_text = response.text if hasattr(response, 'text') else str(response)
+            
+            try:
+                result = json.loads(response_text)
+                return {
+                    "status": "success",
+                    "analysis_type": "business_logic",
+                    "findings": result,
+                    "timestamp": datetime.datetime.now().isoformat()
+                }
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse async business logic analysis JSON: {e}")
+                # Fallback to sync method
+                return self.analyze(input_data)
+                
+        except Exception as e:
+            logger.error(f"Error in async business logic analysis: {e}")
+            # Fallback to sync method
+            return self.analyze(input_data)
+
 def create_business_logic_analyzer(llm_client=None, knowledge_repository=None, project_root=None):
     """
     Create a business logic analyzer agent.
@@ -192,4 +275,4 @@ def create_business_logic_analyzer(llm_client=None, knowledge_repository=None, p
         llm_client=llm_client,
         knowledge_repository=knowledge_repository,
         project_root=project_root
-    ) 
+    )

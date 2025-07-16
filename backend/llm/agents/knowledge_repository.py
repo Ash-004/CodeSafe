@@ -517,18 +517,38 @@ class KnowledgeRepository:
     
     def save(self):
         """
-        Save the knowledge repository to a file.
+        Save the knowledge repository to a file with atomic write.
         """
         with self.lock:
             try:
-                with open(self.filepath, "w") as f:
-                    json.dump({
-                        "hypotheses": {h_id: h.to_dict() for h_id, h in self.hypotheses.items()},
-                        "evidence": {e_id: e.to_dict() for e_id, e in self.evidence.items()}
-                    }, f, indent=4)
+                # Create data to save
+                data = {
+                    "hypotheses": {h_id: h.to_dict() for h_id, h in self.hypotheses.items()},
+                    "evidence": {e_id: e.to_dict() for e_id, e in self.evidence.items()}
+                }
+                
+                # Atomic write: write to temp file first, then rename
+                temp_filepath = f"{self.filepath}.tmp.{int(time.time())}.{os.getpid()}"
+                
+                with open(temp_filepath, "w") as f:
+                    json.dump(data, f, indent=4)
+                
+                # Verify the JSON is valid before replacing the original
+                with open(temp_filepath, "r") as f:
+                    json.load(f)  # This will raise an exception if JSON is invalid
+                
+                # Atomic rename (on most filesystems)
+                os.rename(temp_filepath, self.filepath)
                 logger.info(f"Knowledge repository saved to {self.filepath}")
+                
             except Exception as e:
                 logger.error(f"Error saving knowledge repository: {e}")
+                # Clean up temp file if it exists
+                if 'temp_filepath' in locals() and os.path.exists(temp_filepath):
+                    try:
+                        os.remove(temp_filepath)
+                    except:
+                        pass
 
     def load(self):
         """
@@ -538,12 +558,37 @@ class KnowledgeRepository:
             try:
                 if os.path.exists(self.filepath):
                     with open(self.filepath, "r") as f:
-                        data = json.load(f)
-                        self.hypotheses = {h_id: Hypothesis.from_dict(h_data) for h_id, h_data in data.get("hypotheses", {}).items()}
-                        self.evidence = {e_id: Evidence.from_dict(e_data) for e_id, e_data in data.get("evidence", {}).items()}
+                        content = f.read()
+                        if content.strip():  # Only parse if file has content
+                            try:
+                                data = json.loads(content)
+                                self.hypotheses = {h_id: Hypothesis.from_dict(h_data) for h_id, h_data in data.get("hypotheses", {}).items()}
+                                self.evidence = {e_id: Evidence.from_dict(e_data) for e_id, e_data in data.get("evidence", {}).items()}
+                                logger.info(f"Knowledge repository loaded from {self.filepath}")
+                            except json.JSONDecodeError as json_err:
+                                logger.error(f"JSON parsing error in knowledge repository: {json_err}")
+                                logger.error(f"File content preview: {content[:500]}...")
+                                # Create backup of corrupted file
+                                backup_path = f"{self.filepath}.backup.{int(time.time())}"
+                                with open(backup_path, "w") as backup_f:
+                                    backup_f.write(content)
+                                logger.info(f"Corrupted file backed up to {backup_path}")
+                                # Initialize with empty repository
+                                self._initialize_empty_repository()
+                        else:
+                            # Empty file, initialize with empty repository
+                            self._initialize_empty_repository()
                     logger.info(f"Knowledge repository loaded from {self.filepath}")
             except Exception as e:
                 logger.error(f"Error loading knowledge repository: {e}")
+                # Initialize with empty repository as fallback
+                self._initialize_empty_repository()
+    
+    def _initialize_empty_repository(self):
+        """Initialize an empty knowledge repository."""
+        self.hypotheses = {}
+        self.evidence = {}
+        logger.info("Initialized empty knowledge repository")
     
     def get_summary(self) -> Dict[str, Any]:
         """
@@ -582,4 +627,101 @@ class KnowledgeRepository:
                         reverse=True
                     )[:5]
                 ]
-            } 
+            }
+    
+    def add_hypotheses_batch(self, hypotheses_data: List[Dict[str, Any]]) -> List[str]:
+        """
+        Add multiple hypotheses in a single batch operation for better performance.
+        
+        Args:
+            hypotheses_data: List of hypothesis data dictionaries
+            
+        Returns:
+            List of hypothesis IDs
+        """
+        hypothesis_ids = []
+        
+        with self.lock:
+            for data in hypotheses_data:
+                # Use the current agent as creator if not specified
+                creator = data.get('creator', self.current_agent_name)
+                
+                # Ensure vulnerability_type is normalised for consistency
+                vulnerability_type = data.get('vulnerability_type')
+                if vulnerability_type is not None:
+                    vulnerability_type = _normalize_vulnerability_type(vulnerability_type)
+
+                hypothesis = Hypothesis(
+                    id=data.get('hypothesis_id') or str(uuid.uuid4()),
+                    title=data.get('title', ""),
+                    description=data.get('description', ""),
+                    vulnerability_type=vulnerability_type or "",
+                    creator=creator or "",
+                    confidence=data.get('confidence', 0.5),
+                    status="proposed",
+                    metadata=data.get('metadata', {})
+                )
+                
+                self.hypotheses[hypothesis.id] = hypothesis
+                hypothesis_ids.append(hypothesis.id)
+                
+                # Add tags based on vulnerability type
+                if hypothesis.vulnerability_type:
+                    tags = [hypothesis.vulnerability_type]
+                    # Add additional tags based on vulnerability type
+                    if "injection" in hypothesis.vulnerability_type.lower():
+                        tags.append("injection")
+                    if "xss" in hypothesis.vulnerability_type.lower():
+                        tags.append("xss")
+                    if "auth" in hypothesis.vulnerability_type.lower():
+                        tags.append("auth")
+                        
+                    for tag in tags:
+                        if tag not in self.tags:
+                            self.tags[tag] = []
+                        self.tags[tag].append(hypothesis.id)
+                
+                logger.info(f"Hypothesis {hypothesis.id} prepared for batch: {hypothesis.title}")
+        
+        # Single save operation for all hypotheses
+        self.save()
+        logger.info(f"Batch added {len(hypothesis_ids)} hypotheses")
+        return hypothesis_ids
+
+    def subscribe_agents_batch(self, agent_subscriptions: List[Dict[str, Any]]) -> None:
+        """
+        Subscribe multiple agents to hypotheses in batch for better performance.
+        
+        Args:
+            agent_subscriptions: List of {'agent_name': str, 'hypothesis_id': str} dictionaries
+        """
+        with self.lock:
+            for subscription in agent_subscriptions:
+                agent_name = subscription.get('agent_name')
+                hypothesis_id = subscription.get('hypothesis_id')
+                
+                if not agent_name or not hypothesis_id:
+                    continue
+                    
+                # Register agent if not already registered
+                if agent_name not in self.agents:
+                    self.agents.add(agent_name)  # Use add() for set
+                    self.subscriptions[agent_name] = []  # Initialize subscriptions list
+                    logger.info(f"Agent {agent_name} registered with knowledge repository")
+                
+                # Subscribe to hypothesis
+                if hypothesis_id not in self.subscriptions[agent_name]:
+                    self.subscriptions[agent_name].append(hypothesis_id)
+                    logger.info(f"Agent {agent_name} subscribed to hypothesis {hypothesis_id}")
+                
+                # Update hypothesis with agent assignment
+                if hypothesis_id in self.hypotheses:
+                    if 'assigned_agents' not in self.hypotheses[hypothesis_id].metadata:
+                        self.hypotheses[hypothesis_id].metadata['assigned_agents'] = []
+                    if agent_name not in self.hypotheses[hypothesis_id].metadata['assigned_agents']:
+                        self.hypotheses[hypothesis_id].metadata['assigned_agents'].append(agent_name)
+                    logger.info(f"Hypothesis {hypothesis_id} updated")
+        
+        # Single save operation for all subscriptions
+        self.save()
+        logger.info(f"Batch processed {len(agent_subscriptions)} agent subscriptions")

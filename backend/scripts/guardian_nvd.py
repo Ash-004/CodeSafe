@@ -200,7 +200,7 @@ def analyze_dependencies_with_enhanced_llm(project_usage: dict, cve_kb: dict):
     
     embeddings = GoogleGenerativeAIEmbeddings(model="models/embedding-001")
     vector_db = Chroma.from_documents(chunked_docs, embeddings)
-    llm = ChatGoogleGenerativeAI(model="gemini-1.5-flash-latest", temperature=0.3)
+    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash-latest", temperature=0.3)
     retriever = vector_db.as_retriever(search_kwargs={"k": 6})
     
     # 3.3: Enhanced Security Intelligence Prompt

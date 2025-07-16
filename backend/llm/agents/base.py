@@ -4,6 +4,8 @@ import asyncio
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional, Union
 
+from backend.llm.utils.json_utils import robust_json_parse
+
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -188,9 +190,10 @@ class BaseAgent(ABC):
                 
                 for match_type, match_json in matches:
                     try:
-                        call_data = json.loads(match_json)
-                        tool_calls.append(call_data)
-                    except json.JSONDecodeError:
+                        call_data = robust_json_parse(match_json)
+                        if call_data is not None:
+                            tool_calls.append(call_data)
+                    except Exception:
                         logger.warning(f"Failed to parse tool call JSON: {match_json}")
         except Exception as e:
             logger.error(f"Error parsing tool calls: {e}")

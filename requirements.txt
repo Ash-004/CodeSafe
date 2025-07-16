@@ -2,6 +2,7 @@
 click
 requests
 toml # For parsing pyproject.toml and potentially other config files
+python-dotenv # For loading environment variables from .env files
 
 # SAST Tools
 bandit

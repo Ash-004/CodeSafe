@@ -7,8 +7,12 @@ and command-line arguments.
 
 import os
 import logging
+from dotenv import load_dotenv
 
 # import yaml # Add if using YAML config files
+
+# Load environment variables from .env file
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +53,12 @@ DEFAULT_CONFIG = {
         "github_token": os.environ.get("SECURECODE_GITHUB_TOKEN"),
         "github_app_id": os.environ.get("SECURECODE_GITHUB_APP_ID"),
         "github_private_key_path": os.environ.get("SECURECODE_GITHUB_PRIVATE_KEY_PATH"),
+    },
+    # --- Google Cloud Config ---
+    "GOOGLE_CLOUD_CONFIG": {
+        "project_id": os.environ.get("GOOGLE_CLOUD_PROJECT_ID"),
+        "credentials_file": os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE"),
+        "location": os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"),
     },
     # Add database config, etc.
 }

@@ -172,3 +172,13 @@ repositories/
 frontend/frontend/
 frontend/
 backend/rag-implementation_main copy/
+data/
+ERROR_FIXES_SUMMARY.md
+IMPLEMENTATION_TODO_CHECKLIST.md
+SECurity_Expert_final/
+
+simple_json_test.py
+test_json_fixes.py
+test_json_parsing.py
+test_parallel_analysis.py
+vulnerable-django-app_semgrep_enricher.json

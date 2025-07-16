@@ -9,6 +9,10 @@ import logging
 from typing import List, Dict, Any, Optional, Union
 import re
 import os
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -32,13 +36,15 @@ class QueryTransformer:
         """Get or initialize LLM client."""
         if self.llm_client is None:
             try:
-                from openai import OpenAI
-                api_key = os.environ.get("OPENAI_API_KEY")
-                if not api_key:
-                    logger.warning("No OpenAI API key found in environment variables.")
-                self.llm_client = OpenAI(api_key=api_key)
-            except ImportError:
-                logger.error("Failed to import OpenAI. Please install with: pip install openai")
+                from backend.llm.vertex_client import create_vertex_ai_client
+                self.llm_client = create_vertex_ai_client(
+                    project_id=os.environ.get("GOOGLE_CLOUD_PROJECT_ID"),
+                    location=os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"),
+                    credentials_file=os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE")
+                )
+                logger.info("Initialized Vertex AI client for query transformations")
+            except Exception as e:
+                logger.error(f"Failed to initialize Vertex AI client: {e}")
                 raise
         return self.llm_client
     
@@ -64,22 +70,9 @@ class QueryTransformer:
         """
         
         try:
-            # Check if we're using a Gemini client or OpenAI client
-            if hasattr(llm, 'create'):  # Gemini client
-                response = llm.create(
-                    model="gemini-2.0-flash-lite",  # Use Gemini model instead of OpenAI model
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0.3,
-                    max_tokens=100
-                )
-            else:  # OpenAI client
-                response = llm.chat.completions.create(
-                    model="gpt-3.5-turbo",
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0.3,
-                    max_tokens=100
-                )
-            rewritten = response.choices[0].message.content.strip()
+            # Use Vertex AI client with generate_text method
+            response_text = llm.generate_text(prompt, temperature=0.3, max_tokens=65536)
+            rewritten = response_text.strip()
             logger.info(f"Rewritten query: '{query}' -> '{rewritten}'")
             return rewritten
         except Exception as e:
@@ -109,22 +102,9 @@ class QueryTransformer:
         """
         
         try:
-            # Check if we're using a Gemini client or OpenAI client
-            if hasattr(llm, 'create'):  # Gemini client
-                response = llm.create(
-                    model="gemini-2.0-flash-lite",  # Use Gemini model instead of OpenAI model
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0.3,
-                    max_tokens=100
-                )
-            else:  # OpenAI client
-                response = llm.chat.completions.create(
-                    model="gpt-3.5-turbo",
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0.3,
-                    max_tokens=100
-                )
-            broader = response.choices[0].message.content.strip()
+            # Use Vertex AI client with generate_text method
+            response_text = llm.generate_text(prompt, temperature=0.3, max_tokens=65536)
+            broader = response_text.strip()
             logger.info(f"Broader query: '{query}' -> '{broader}'")
             return broader
         except Exception as e:
@@ -157,23 +137,10 @@ class QueryTransformer:
         """
         
         try:
-            # Check if we're using a Gemini client or OpenAI client
-            if hasattr(llm, 'create'):  # Gemini client
-                response = llm.create(
-                    model="gemini-2.0-flash-lite",  # Use Gemini model instead of OpenAI model
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0.3,
-                    max_tokens=200
-                )
-            else:  # OpenAI client
-                response = llm.chat.completions.create(
-                    model="gpt-3.5-turbo",
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0.3,
-                    max_tokens=200
-                )
+            # Use Vertex AI client with generate_text method
+            response_text = llm.generate_text(prompt, temperature=0.3, max_tokens=65536)
+            sub_queries_text = response_text.strip()
             
-            sub_queries_text = response.choices[0].message.content.strip()
             # Extract sub-queries using regex
             sub_queries = re.findall(r'\d+\.\s*(.*)', sub_queries_text)
             

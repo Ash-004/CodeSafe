@@ -2,11 +2,14 @@ import logging
 import json
 import re
 import os
+import asyncio
 from typing import Dict, Any, Optional, List
 
 from backend.llm.agents.base import BaseAgent
 from backend.llm.agents.knowledge_repository import KnowledgeRepository
 from backend.llm.agents.ifds_solver_enhanced import EnhancedIFDSSolver
+from backend.llm.utils.json_utils import robust_json_parse, safe_json_parse
+from backend.llm.utils.error_handling import safe_get_response_text, handle_llm_response_error
 
 # Setup logging
 logging.basicConfig(
@@ -157,7 +160,7 @@ class TaintAnalyzerAgent(BaseAgent):
                  knowledge_repository: Optional[KnowledgeRepository] = None,
                  callgraph_client=None,
                  temperature: float = 0.3,
-                 max_tokens: int = 4096,
+                 max_tokens: int = 65536,
                  project_root: Optional[str] = None):
         """
         Initializes the TaintAnalyzerAgent.
@@ -270,8 +273,12 @@ class TaintAnalyzerAgent(BaseAgent):
 
         try:
             response = self._call_llm(messages, response_format={"type": "json_object"})
-            return json.loads(response.text)
-        except (json.JSONDecodeError, AttributeError) as e:
+            result = robust_json_parse(response.text)
+            if result is None:
+                logger.warning("Failed to parse data flow analysis response")
+                return self._generate_default_analysis(source, sink, code, "JSON parsing failed")
+            return result
+        except (AttributeError, Exception) as e:
             logger.error(f"Failed to get or parse LLM response for data flow analysis: {e}")
             return self._generate_default_analysis(source, sink, code, str(e))
 
@@ -303,19 +310,19 @@ class TaintAnalyzerAgent(BaseAgent):
 
         Return your analysis as a JSON object with the following structure:
         {{
-            "vulnerability_detected": true/false,
-            "vulnerability_type": "Type of vulnerability (e.g., SQL_INJECTION, XSS, PATH_TRAVERSAL)",
-            "severity": "HIGH/MEDIUM/LOW",
-            "confidence": 0.8, // Value between 0 and 1
+            "vulnerability_detected": true,
+            "vulnerability_type": "SQL_INJECTION",
+            "severity": "HIGH",
+            "confidence": 0.8,
             "description": "Detailed description of the vulnerability",
-            "vulnerable_functions": ["function1", "function2"], // List of vulnerable function names
-            "vulnerable_paths": ["path1", "path2"], // List of vulnerable paths (e.g., "file.py:function:line")
+            "vulnerable_functions": ["function1", "function2"],
+            "vulnerable_paths": ["path1", "path2"],
             "exploitation": "Description of how the vulnerability could be exploited",
             "remediation": "Description of how the vulnerability could be remediated",
             "code_snippet": "Relevant code snippet showing the vulnerability"
         }}
 
-        Your response must be valid JSON. Do not include any explanations or text outside the JSON object.
+        IMPORTANT: Return ONLY the JSON object. Start with a single curly brace and end with a single curly brace. Do not wrap the JSON in code blocks, quotes, or extra braces.
         """
 
     def analyze_sanitization(self, path_nodes: List[Dict], vulnerability_type: str, full_path_code: str) -> Dict[str, Any]:
@@ -363,12 +370,21 @@ class TaintAnalyzerAgent(BaseAgent):
         
         Provide a direct 'true' or 'false' answer for 'is_sanitized', a brief 'reason' for your conclusion,
         and a 'confidence' score (0.0 to 1.0).
-        Format your response as a JSON object.
+        
+        Return ONLY a JSON object in this format:
+        {{
+            "is_sanitized": true,
+            "reason": "Brief explanation",
+            "confidence": 0.8
+        }}
         """
         messages = [{"role": "user", "content": prompt}]
         try:
             response = self._call_llm(messages, response_format={"type": "json_object"})
-            llm_result = json.loads(response.text)
+            llm_result = robust_json_parse(response.text)
+            if llm_result is None:
+                logger.warning("Failed to parse sanitization analysis response")
+                llm_result = {'is_sanitized': False, 'reason': 'JSON parsing failed', 'confidence': 0.3}
             
             # Combine Django and LLM analysis
             combined_confidence = (django_analysis['safety_score'] + llm_result.get('confidence', 0.5)) / 2
@@ -381,7 +397,7 @@ class TaintAnalyzerAgent(BaseAgent):
                 'django_analysis': django_analysis,
                 'llm_analysis': llm_result
             }
-        except (json.JSONDecodeError, AttributeError) as e:
+        except (AttributeError, Exception) as e:
             logger.error(f"Failed to get or parse LLM response for sanitization analysis: {e}")
             return {
                 'is_sanitized': django_analysis['is_safe'],
@@ -411,7 +427,7 @@ class TaintAnalyzerAgent(BaseAgent):
         2. An explanation of how the payload works
         3. Any variations that might be needed to bypass different types of sanitization
 
-        Format your response as JSON with the following structure:
+        Return ONLY a JSON object with this structure:
         {{
           "basic_payload": "Payload string",
           "explanation": "Explanation of how the payload works",
@@ -422,15 +438,19 @@ class TaintAnalyzerAgent(BaseAgent):
               "notes": "Additional notes"
             }}
           ],
-          "detection_difficulty": "easy/medium/hard",
+          "detection_difficulty": "easy",
           "impact": "Description of potential impact"
         }}
         """
         messages = [{"role": "user", "content": prompt}]
         try:
             response = self._call_llm(messages, response_format={"type": "json_object"})
-            return json.loads(response.text)
-        except (json.JSONDecodeError, AttributeError) as e:
+            result = robust_json_parse(response.text)
+            if result is None:
+                logger.warning("Failed to parse exploit generation response")
+                return {"error": "Failed to generate exploit - JSON parsing failed."}
+            return result
+        except (AttributeError, Exception) as e:
             logger.error(f"Failed to get or parse LLM response for exploit generation: {e}")
             return {"error": "Failed to generate exploit."}
 
@@ -610,7 +630,7 @@ class TaintAnalyzerAgent(BaseAgent):
                 logger.debug(f"Marked sink: {node_id}")
             else:
                 # Debug: Log why this node wasn't considered a sink
-                if 'execute' in node_id.lower():
+                if node_id and 'execute' in node_id.lower():
                     logger.debug(f"Node with 'execute' not detected as sink: {node_id}")
         
         logger.info(f"Found and marked {len(sinks)} taint sinks")
@@ -705,11 +725,14 @@ class TaintAnalyzerAgent(BaseAgent):
         
     def _classify_sanitizer_type(self, pattern: str) -> str:
         """Classify the type of sanitizer function."""
-        if 'html' in pattern.lower():
+        if not pattern:
+            return 'unknown_sanitizer'
+        pattern_lower = pattern.lower()
+        if 'html' in pattern_lower:
             return 'html_sanitizer'
-        elif 'quote' in pattern.lower():
+        elif 'quote' in pattern_lower:
             return 'sql_sanitizer'
-        elif 'escape' in pattern.lower():
+        elif 'escape' in pattern_lower:
             return 'general_sanitizer'
         else:
             return 'unknown_sanitizer'
@@ -836,6 +859,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _is_taint_source(self, node_id: str, node_data: Dict[str, Any]) -> bool:
         """Check if a node represents a taint source."""
+        if not node_id:
+            return False
         node_lower = node_id.lower()
         return any(pattern in node_lower for pattern in [
             'request.get', 'request.post', 'request.files', 'request.headers',
@@ -845,6 +870,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _is_taint_sink(self, node_id: str, node_data: Dict[str, Any]) -> bool:
         """Check if a node represents a taint sink."""
+        if not node_id:
+            return False
         node_lower = node_id.lower()
         return any(pattern in node_lower for pattern in [
             'raw(', 'execute(', 'execute_call', 'cursor.execute', 'render(', 
@@ -854,6 +881,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _is_sanitizer(self, node_id: str, node_data: Dict[str, Any]) -> bool:
         """Check if a node represents a sanitizer."""
+        if not node_id:
+            return False
         node_lower = node_id.lower()
         return any(pattern in node_lower for pattern in [
             'escape(', 'clean(', 'sanitize(', 'validate(',
@@ -862,6 +891,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _classify_detailed_sink_type(self, node_id: str) -> str:
         """Classify sink into detailed type with comprehensive patterns."""
+        if not node_id:
+            return "unknown"
         node_lower = node_id.lower()
         
         # SQL-related sinks
@@ -1070,6 +1101,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _infer_taint_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
         """Infer the type of taint from node information."""
+        if not node_id:
+            return "unknown"
         node_lower = node_id.lower()
         
         # Check for specific input sources
@@ -1088,6 +1121,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _classify_source_type(self, node_id: str) -> str:
         """Classify the type of taint source."""
+        if not node_id:
+            return "unknown"
         node_lower = node_id.lower()
         
         if 'request.get' in node_lower:
@@ -1111,6 +1146,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _infer_sink_vulnerability_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
         """Infer vulnerability type from sink node."""
+        if not node_id:
+            return "unknown"
         node_lower = node_id.lower()
         
         if any(pattern in node_lower for pattern in ['raw(', 'execute(', 'cursor.execute']):
@@ -1126,6 +1163,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _classify_sanitizer_type(self, node_id: str) -> str:
         """Classify the type of sanitizer."""
+        if not node_id:
+            return "unknown"
         node_lower = node_id.lower()
         
         if any(pattern in node_lower for pattern in ['escape(', 'html.escape']):
@@ -1141,6 +1180,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _infer_sanitizer_target_type(self, node_id: str, node_data: Dict[str, Any]) -> str:
         """Infer what type of vulnerability the sanitizer targets."""
+        if not node_id:
+            return "unknown"
         node_lower = node_id.lower()
         
         if any(pattern in node_lower for pattern in ['html', 'escape', 'bleach']):
@@ -1298,7 +1339,7 @@ class TaintAnalyzerAgent(BaseAgent):
     def _detect_data_transformation(self, prev_node: str, curr_node: str, call_graph) -> Optional[Dict[str, Any]]:
         """Detect if data is transformed between two nodes."""
         prev_data = call_graph.nodes.get(prev_node, {})
-        curr_data = call_graph.nodes.get(curr_node, {})
+        curr_data = call_graph.nodes.get(currNode, {})
         
         # Look for common transformation patterns
         if any(op in curr_node for op in ['+', 'format(', 'join(', 'replace(']):
@@ -1340,6 +1381,8 @@ class TaintAnalyzerAgent(BaseAgent):
     
     def _is_safe_transformation(self, node_id: str) -> bool:
         """Check if a transformation is potentially safe."""
+        if not node_id:
+            return False
         safe_operations = ['escape(', 'encode(', 'sanitize(', 'clean(', 'validate(']
         return any(op in node_id.lower() for op in safe_operations)
     
@@ -1430,3 +1473,330 @@ class TaintAnalyzerAgent(BaseAgent):
                 return True
         
         return False
+
+    async def analyze_taint_flow_async(self, taint_flow: Dict[str, Any], code_context: Dict[str, str]) -> Optional[Dict[str, Any]]:
+        """
+        Asynchronous version of taint flow analysis for enhanced performance.
+        """
+        # Get source and sink information
+        source = taint_flow.get("source", {})
+        sink = taint_flow.get("sink", {})
+        
+        source_code = code_context.get(source.get("id", ""), "No source code available")
+        sink_code = code_context.get(sink.get("id", ""), "No sink code available")
+        
+        # Use async LLM call for faster processing
+        messages = [
+            {
+                "role": "system",
+                "content": "You are an expert security analyzer specializing in taint flow analysis. Analyze the provided source and sink for potential vulnerabilities."
+            },
+            {
+                "role": "user", 
+                "content": self._get_data_flow_analysis_prompt(
+                    source.get("id", ""), 
+                    sink.get("id", ""), 
+                    f"Source: {source_code}\n\nSink: {sink_code}",
+                    {"source": source, "sink": sink}
+                )
+            }
+        ]
+        
+        try:
+            # Use async LLM call
+            response = await self.async_call_llm(messages, response_format={"type": "json_object"})
+            
+            # Enhanced response debugging
+            logger.debug(f"Async LLM response type: {type(response)}")
+            
+            # Use safe response text extraction
+            response_text = safe_get_response_text(response)
+            
+            if response_text is None:
+                logger.warning("Could not extract text from async LLM response (likely blocked by safety filters)")
+                return self.analyze_taint_flow(taint_flow, code_context)
+            
+            response_text = response_text.strip()
+            logger.debug(f"Async response text length: {len(response_text)}")
+            logger.debug(f"Async response text preview: {response_text[:200]}...")
+            
+            if not response_text:
+                logger.warning("Empty response from async LLM call, falling back to sync method")
+                return self.analyze_taint_flow(taint_flow, code_context)
+            
+            # Try to parse JSON response using robust parser
+            try:
+                logger.warning(f"DEBUG: Attempting to parse async response: {response_text[:200]}...")
+                result = robust_json_parse(response_text)
+                if result is None:
+                    logger.warning("Robust JSON parsing failed for async response")
+                    logger.warning(f"DEBUG: Full raw response: {response_text}")
+                    # Try manual JSON extraction as last resort
+                    result = self._extract_json_manually(response_text)
+                    if result is None:
+                        # Fallback to sync method
+                        return self.analyze_taint_flow(taint_flow, code_context)
+                else:
+                    logger.warning("DEBUG: Robust JSON parsing succeeded for async response")
+            except Exception as json_err:
+                logger.warning(f"JSON parsing failed for async response: {json_err}")
+                logger.warning(f"DEBUG: Full raw response: {response_text}")
+                # Try manual JSON extraction as last resort
+                result = self._extract_json_manually(response_text)
+                if result is None:
+                    # Fallback to sync method
+                    return self.analyze_taint_flow(taint_flow, code_context)
+                
+            # Add taint flow ID and context
+            result["taint_flow_id"] = taint_flow.get("id", "")
+            result["source"] = source
+            result["sink"] = sink
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Async taint flow analysis failed: {e}")
+            # Fallback to sync method
+            return self.analyze_taint_flow(taint_flow, code_context)
+    
+    def analyze_taint_flow(self, taint_flow: Dict[str, Any], code_context: Dict[str, str]) -> Optional[Dict[str, Any]]:
+        """
+        Original synchronous taint flow analysis method.
+        """
+        # Get source and sink information  
+        source = taint_flow.get("source", {})
+        sink = taint_flow.get("sink", {})
+        
+        source_code = code_context.get(source.get("id", ""), "No source code available")
+        sink_code = code_context.get(sink.get("id", ""), "No sink code available")
+        
+        messages = [
+            {
+                "role": "system",
+                "content": "You are an expert security analyzer specializing in taint flow analysis. Analyze the provided source and sink for potential vulnerabilities."
+            },
+            {
+                "role": "user", 
+                "content": self._get_data_flow_analysis_prompt(
+                    source.get("id", ""), 
+                    sink.get("id", ""), 
+                    f"Source: {source_code}\n\nSink: {sink_code}",
+                    {"source": source, "sink": sink}
+                )
+            }
+        ]
+        
+        try:
+            response = self._call_llm(messages, response_format={"type": "json_object"})
+            
+            # Enhanced response debugging
+            logger.debug(f"Sync LLM response type: {type(response)}")
+            
+            # Use safe response text extraction
+            response_text = safe_get_response_text(response)
+            
+            if response_text is None:
+                logger.warning("Could not extract text from sync LLM response (likely blocked by safety filters)")
+                return {
+                    "vulnerability_detected": False,
+                    "vulnerability_type": "BLOCKED",
+                    "severity": "LOW",
+                    "confidence": 0.0,
+                    "description": "Response blocked by safety filters",
+                    "taint_flow_id": taint_flow.get("id", ""),
+                    "source": source,
+                    "sink": sink
+                }
+            
+            response_text = response_text.strip()
+            logger.debug(f"Sync response text length: {len(response_text)}")
+            logger.debug(f"Sync response text preview: {response_text[:200]}...")
+            
+            if not response_text:
+                logger.warning("Empty response from sync LLM call")
+                return {
+                    "vulnerability_detected": False,
+                    "vulnerability_type": "UNKNOWN",
+                    "severity": "LOW",
+                    "confidence": 0.0,
+                    "description": "No response from LLM analysis",
+                    "taint_flow_id": taint_flow.get("id", ""),
+                    "source": source,
+                    "sink": sink
+                }
+            
+            # Try to parse JSON response using robust parser
+            try:
+                logger.warning(f"DEBUG: Attempting to parse sync response: {response_text[:200]}...")
+                result = robust_json_parse(response_text)
+                if result is None:
+                    logger.warning("Robust JSON parsing failed for sync response")
+                    logger.warning(f"DEBUG: Full raw sync response: {response_text}")
+                    # Try manual JSON extraction as last resort
+                    result = self._extract_json_manually(response_text)
+                    if result is None:
+                        return {
+                            "vulnerability_detected": False,
+                            "vulnerability_type": "PARSE_ERROR",
+                            "severity": "LOW", 
+                            "confidence": 0.0,
+                            "description": "Failed to parse LLM response",
+                            "taint_flow_id": taint_flow.get("id", ""),
+                            "source": source,
+                            "sink": sink
+                        }
+                else:
+                    logger.warning("DEBUG: Robust JSON parsing succeeded for sync response")
+            except Exception as json_err:
+                logger.warning(f"JSON parsing failed for sync response: {json_err}")
+                logger.warning(f"DEBUG: Full raw sync response: {response_text}")
+                # Try manual JSON extraction as last resort
+                result = self._extract_json_manually(response_text)
+                if result is None:
+                    return {
+                        "vulnerability_detected": False,
+                        "vulnerability_type": "PARSE_ERROR",
+                        "severity": "LOW", 
+                        "confidence": 0.0,
+                        "description": f"Failed to parse LLM response: {json_err}",
+                        "taint_flow_id": taint_flow.get("id", ""),
+                        "source": source,
+                        "sink": sink
+                    }
+                
+            # Add taint flow ID and context
+            result["taint_flow_id"] = taint_flow.get("id", "")
+            result["source"] = source
+            result["sink"] = sink
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Taint flow analysis failed: {e}")
+            return {
+                "vulnerability_detected": False,
+                "vulnerability_type": "ANALYSIS_ERROR",
+                "severity": "LOW",
+                "confidence": 0.0,
+                "description": f"Analysis failed with error: {e}",
+                "taint_flow_id": taint_flow.get("id", ""),
+                "source": source,
+                "sink": sink
+            }
+    
+    def _extract_json_manually(self, response_text: str) -> Optional[Dict[str, Any]]:
+        """
+        Manual JSON extraction as a last resort when robust parsing fails.
+        
+        Args:
+            response_text: Raw response text from LLM
+            
+        Returns:
+            Parsed JSON object or None if extraction fails
+        """
+        try:
+            import json
+            import re
+            
+            logger.warning(f"DEBUG: Manual extraction attempting to parse: {response_text[:300]}...")
+            
+            # Remove markdown code blocks if present
+            cleaned = re.sub(r'```(?:json|python|javascript)?\s*', '', response_text)
+            cleaned = re.sub(r'```\s*$', '', cleaned)
+            
+            logger.warning(f"DEBUG: After cleaning markdown: {cleaned[:200]}...")
+            
+            # Try to find JSON object boundaries
+            brace_count = 0
+            start_idx = -1
+            
+            for i, char in enumerate(cleaned):
+                if char == '{':
+                    if start_idx == -1:
+                        start_idx = i
+                    brace_count += 1
+                elif char == '}':
+                    brace_count -= 1
+                    if brace_count == 0 and start_idx != -1:
+                        # Found complete JSON object
+                        json_str = cleaned[start_idx:i+1]
+                        try:
+                            return json.loads(json_str)
+                        except json.JSONDecodeError:
+                            continue
+            
+            # If no complete object found, try the entire cleaned text
+            try:
+                return json.loads(cleaned.strip())
+            except json.JSONDecodeError:
+                pass
+                
+            # Final attempt: extract everything between first { and last }
+            first_brace = cleaned.find('{')
+            last_brace = cleaned.rfind('}')
+            
+            if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+                json_str = cleaned[first_brace:last_brace+1]
+                try:
+                    return json.loads(json_str)
+                except json.JSONDecodeError:
+                    pass
+            
+            logger.warning("Manual JSON extraction failed - no valid JSON found")
+            return None
+            
+        except Exception as e:
+            logger.warning(f"Manual JSON extraction failed with error: {e}")
+            return None
+    
+    async def async_call_llm(self, messages: List[Dict[str, str]], **kwargs) -> Any:
+        """
+        Asynchronous LLM call for concurrent processing.
+        
+        Args:
+            messages: List of message dictionaries
+            **kwargs: Additional parameters for LLM call
+            
+        Returns:
+            LLM response
+        """
+        # If the LLM client has async support, use it
+        if hasattr(self.llm_client, 'generate_content_async'):
+            return await self.llm_client.generate_content_async(messages, **kwargs)
+        elif hasattr(self.llm_client, 'async_generate'):
+            return await self.llm_client.async_generate(messages, **kwargs)
+        else:
+            # Fallback to sync call in thread pool
+            loop = asyncio.get_event_loop()
+            return await loop.run_in_executor(None, self._call_llm, messages, kwargs.get('response_format'))
+
+def create_taint_analyzer(
+    llm_client=None,
+    knowledge_repository: Optional[KnowledgeRepository] = None,
+    callgraph_client=None,
+    project_root: Optional[str] = None,
+    temperature: float = 0.2,
+    max_tokens: int = 65535
+):
+    """
+    Create a TaintAnalyzerAgent instance.
+    
+    Args:
+        llm_client: LLM client for agent reasoning
+        knowledge_repository: Repository to store and retrieve knowledge
+        callgraph_client: Client for accessing callgraph data
+        project_root: Root directory of the project
+        temperature: Temperature for LLM generation
+        max_tokens: Maximum tokens for LLM generation
+        
+    Returns:
+        TaintAnalyzerAgent instance
+    """
+    return TaintAnalyzerAgent(
+        llm_client=llm_client,
+        knowledge_repository=knowledge_repository,
+        callgraph_client=callgraph_client,
+        project_root=project_root,
+        temperature=temperature,
+        max_tokens=max_tokens
+    )

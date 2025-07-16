@@ -2,6 +2,8 @@ import logging
 from typing import Dict, Any, Optional
 from backend.llm.agents.base import BaseAgent
 from backend.llm.agents.knowledge_repository import KnowledgeRepository
+import datetime
+import json
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -140,6 +142,104 @@ class AuthAnalyzerAgent(BaseAgent):
             "findings": decorator_info
         }
 
+    async def analyze_async(self, input_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Asynchronous version of analyze method for enhanced performance.
+        
+        Args:
+            input_data: Dictionary containing at minimum a hypothesis_id to analyze
+            
+        Returns:
+            Dictionary with analysis results
+        """
+        hypothesis_id = input_data.get("hypothesis_id")
+        if not hypothesis_id or not self.knowledge_repository:
+            return {"status": "error", "message": "Missing hypothesis_id or knowledge repository."}
+
+        hypothesis = self.knowledge_repository.get_hypothesis(hypothesis_id)
+        if not hypothesis:
+            return {"status": "error", "message": f"Hypothesis {hypothesis_id} not found."}
+
+        # For now, we'll just use the tool on the first piece of evidence's code reference
+        # A more robust implementation would iterate or reason about which node to check
+        if not hypothesis.evidence:
+            return {"status": "info", "message": "Hypothesis has no evidence to analyze."}
+            
+        first_evidence = hypothesis.evidence[0]
+        if not first_evidence.code_references:
+            return {"status": "info", "message": "Evidence has no code references to analyze."}
+
+        node_id = first_evidence.code_references[0].get("node_id")
+        if not node_id:
+            return {"status": "info", "message": "Code reference does not contain a node_id."}
+
+        # Use async LLM to analyze authentication and authorization patterns
+        try:
+            # Get decorator info
+            decorator_info = self._find_auth_decorators(node_id)
+            
+            # Use async LLM call for deeper analysis
+            prompt = f"""
+            Analyze this authentication/authorization information for security vulnerabilities:
+            
+            Hypothesis: {hypothesis.title}
+            Description: {hypothesis.description}
+            
+            Node ID: {node_id}
+            Decorator Information: {json.dumps(decorator_info, indent=2)}
+            
+            Look for:
+            1. Missing authentication checks
+            2. Inadequate authorization controls
+            3. Insecure Direct Object References (IDOR)
+            4. Privilege escalation opportunities
+            5. CSRF protection gaps
+            6. Session management issues
+            
+            Provide a detailed analysis in JSON format:
+            {{
+                "vulnerabilities": [
+                    {{
+                        "type": "vulnerability_type",
+                        "severity": "HIGH/MEDIUM/LOW",
+                        "description": "Detailed description",
+                        "evidence": "Supporting evidence",
+                        "remediation": "Suggested fix"
+                    }}
+                ],
+                "summary": "Overall security assessment",
+                "confidence": "confidence_score_0_to_1"
+            }}
+            """
+            
+            messages = [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": prompt}
+            ]
+            
+            response = await self.async_call_llm(messages, response_format={"type": "json_object"})
+            response_text = response.text if hasattr(response, 'text') else str(response)
+            
+            try:
+                result = json.loads(response_text)
+                return {
+                    "status": "success",
+                    "analysis_type": "authentication_authorization",
+                    "node_id": node_id,
+                    "decorator_info": decorator_info,
+                    "llm_analysis": result,
+                    "timestamp": datetime.datetime.now().isoformat()
+                }
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse async auth analysis JSON: {e}")
+                # Fallback to sync method
+                return self.analyze(input_data)
+                
+        except Exception as e:
+            logger.error(f"Error in async auth analysis: {e}")
+            # Fallback to sync method
+            return self.analyze(input_data)
+
 def create_auth_analyzer(llm_client=None, knowledge_repository=None, callgraph_client=None, project_root=None):
     """
     Factory function to create an AuthAnalyzerAgent instance.
@@ -158,4 +258,4 @@ def create_auth_analyzer(llm_client=None, knowledge_repository=None, callgraph_c
         knowledge_repository=knowledge_repository,
         callgraph_client=callgraph_client,
         project_root=project_root
-    ) 
+    )

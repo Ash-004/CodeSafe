@@ -1,10 +1,14 @@
 import logging
 import time
 import json
+import uuid
+import datetime
+import os
 from typing import Dict, List, Optional, Any
 
 from .base import BaseAgent
-from ..knowledge_repository import KnowledgeRepository, Hypothesis, Evidence
+from .knowledge_repository import KnowledgeRepository, Hypothesis, Evidence
+from backend.llm.utils.json_utils import robust_json_parse, safe_json_parse
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -67,17 +71,55 @@ class CoordinatorAgent(BaseAgent):
         """
         
         super().__init__(
-            agent_name="CoordinatorAgent",
             llm_client=llm_client,
             system_prompt=system_prompt,
             temperature=temperature,
             max_tokens=max_tokens,
         )
         
+        self.agent_name = "CoordinatorAgent"
+        
         self.knowledge_repository = knowledge_repository
         self.specialized_agents = specialized_agents or {}
         self.project_root = project_root
         self.active_investigations = {}
+        
+        # ---------------------------------------------
+        # Load callgraph for precise location look-ups
+        # ---------------------------------------------
+        self.callgraph_index: Dict[str, Dict[str, Any]] = {}
+        callgraph_path = None
+        if project_root:
+            default_path = os.path.join(project_root, "django_callgraph.json")
+            if os.path.exists(default_path):
+                callgraph_path = default_path
+        # Allow override via env var if needed in the future
+        if callgraph_path and os.path.exists(callgraph_path):
+            try:
+                with open(callgraph_path, "r", encoding="utf-8") as cg_file:
+                    cg_data = json.load(cg_file)
+                # Build index: function_name -> {file_path, line_number}
+                for node in cg_data.get("nodes", []):
+                    fname = node.get("function_name")
+                    if not fname:
+                        continue
+                    fpath = node.get("file_path")
+                    lno = node.get("line_number")
+                    # Normalize file path relative to project root if absolute
+                    if fpath and project_root and os.path.isabs(fpath):
+                        if fpath.startswith(project_root):
+                            fpath = os.path.relpath(fpath, project_root)
+                    self.callgraph_index[fname] = {
+                        "file_path": fpath,
+                        "line_number": lno,
+                    }
+                logger.info(
+                    f"Loaded callgraph with {len(self.callgraph_index)} function entries from {callgraph_path}"
+                )
+            except Exception as cg_err:
+                logger.warning(f"Failed to load callgraph from {callgraph_path}: {cg_err}")
+        else:
+            logger.info("Callgraph file not found; location look-ups will rely solely on taint flow data.")
         
         # Tool to create a new hypothesis
         self.add_tool({
@@ -146,6 +188,17 @@ class CoordinatorAgent(BaseAgent):
             },
             "function": self._generate_final_report
         })
+    
+    def register_specialized_agent(self, agent_type: str, agent: 'BaseAgent') -> None:
+        """
+        Register a specialized agent with the coordinator.
+        
+        Args:
+            agent_type: Type/name of the agent (e.g., 'taint_analyzer', 'auth_analyzer')
+            agent: The agent instance to register
+        """
+        self.specialized_agents[agent_type] = agent
+        logger.info(f"Registered specialized agent: {agent_type}")
     
     def _create_hypothesis(
         self,
@@ -432,8 +485,23 @@ class CoordinatorAgent(BaseAgent):
         response = self.llm_client.generate_text(prompt)
         
         try:
-            resolution = json.loads(response)
-        except json.JSONDecodeError:
+            resolution = robust_json_parse(response)
+            if resolution is None:
+                logger.warning("Failed to parse contradiction resolution response")
+                # Default to evidence with higher confidence
+                if supporting_evidence.confidence >= contradicting_evidence.confidence:
+                    resolution = {
+                        "more_reliable_evidence_id": supporting_evidence.id,
+                        "updated_confidence": supporting_evidence.confidence,
+                        "reasoning": "Default resolution based on confidence scores (JSON parse failed)."
+                    }
+                else:
+                    resolution = {
+                        "more_reliable_evidence_id": contradicting_evidence.id,
+                        "updated_confidence": contradicting_evidence.confidence * 0.5,
+                        "reasoning": "Default resolution based on confidence scores (JSON parse failed)."
+                    }
+        except Exception:
             # If we can't parse the response, default to the evidence with higher confidence
             if supporting_evidence.confidence >= contradicting_evidence.confidence:
                 resolution = {
@@ -554,8 +622,15 @@ class CoordinatorAgent(BaseAgent):
         response = self.llm_client.generate_text(prompt)
         
         try:
-            report = json.loads(response)
-        except json.JSONDecodeError:
+            report = robust_json_parse(response)
+            if report is None:
+                logger.warning("Failed to parse final report response")
+                return {
+                    "status": "error",
+                    "message": "Failed to generate report in valid JSON format",
+                    "raw_report": response
+                }
+        except Exception:
             return {
                 "status": "error",
                 "message": "Failed to generate report in valid JSON format",
@@ -597,10 +672,323 @@ class CoordinatorAgent(BaseAgent):
         Returns:
             Analysis results structured for patch generation
         """
-        # Implementation depends on specific system requirements
-        pass
+        # Extract code and context
+        code = input_data.get("code", "")
+        sink_code = input_data.get("sink_code", "")
+        context = input_data.get("context", {})
+        
+        # Use sink_code if available, otherwise use code
+        if sink_code:
+            code = sink_code
+        
+        if not code:
+            taint_flow = input_data.get("taint_flow")
+            if taint_flow:
+                # Generate hypothesis details from taint flow
+                raw_hypothesis = self._generate_hypothesis(taint_flow)
+
+                # If the LLM did not find a vulnerability, return an empty list
+                if not raw_hypothesis or raw_hypothesis.get("vulnerability_type") == "UNKNOWN":
+                    return {
+                        "status": "success",
+                        "hypotheses": [],
+                        "patch_ready": False,
+                        "timestamp": datetime.datetime.now().isoformat()
+                    }
+
+                # Extract location metadata from the taint flow source
+                source = taint_flow.get("source", {}) or {}
+                file_path = source.get("file_path")
+                line_number = source.get("line_number")
+                function_name = source.get("function_name")
+
+                # Log the initial metadata extracted from the taint flow before any resolution
+                logger.info(
+                    "[Coordinator.analyze] Initial source metadata: file_path=%s, line_number=%s, function_name=%s",
+                    file_path,
+                    line_number,
+                    function_name,
+                )
+
+                # Attempt to resolve missing file_path or line_number via the callgraph index
+                if (not file_path or str(file_path).strip() == "") and function_name:
+                    cg_entry = self.callgraph_index.get(function_name)
+                    if cg_entry:
+                        resolved_file_path = cg_entry.get("file_path")
+                        resolved_line_number = cg_entry.get("line_number")
+                        if resolved_file_path:
+                            file_path = resolved_file_path
+                        if line_number is None and resolved_line_number is not None:
+                            line_number = resolved_line_number
+
+                        logger.info(
+                            "[Coordinator.analyze] Resolved metadata from callgraph for function '%s': file_path=%s, line_number=%s",
+                            function_name,
+                            file_path,
+                            line_number,
+                        )
+                    else:
+                        logger.warning(
+                            "[Coordinator.analyze] Function '%s' not found in callgraph index while resolving file_path.",
+                            function_name,
+                        )
+
+                # Create the hypothesis in the knowledge repository
+                created_hypothesis = self._create_hypothesis(
+                    title=raw_hypothesis["title"],
+                    description=raw_hypothesis["description"],
+                    vulnerability_type=raw_hypothesis["vulnerability_type"],
+                    file_path=file_path,
+                    line_number=line_number,
+                    function_name=function_name
+                )
+                
+                # Generate tasks for specialized agents
+                self._generate_tasks_for_hypothesis(created_hypothesis["hypothesis_id"])
+                
+                return {
+                    "status": "success",
+                    "hypotheses": [created_hypothesis],
+                    "patch_ready": True,
+                    "timestamp": datetime.datetime.now().isoformat()
+                }
+
+            return {"status": "error", "message": "No code provided"}
+        
+        # Generate initial hypotheses
+        raw_hypotheses = self._generate_initial_hypotheses(code, context)
+        
+        # Process and create hypotheses in the knowledge repository
+        hypotheses = []
+        for raw_vuln in raw_hypotheses:
+            # Generate hypothesis ID and add metadata
+            hypothesis_id = str(uuid.uuid4())
+            
+            # Create a structured hypothesis
+            hypothesis = {
+                "hypothesis_id": hypothesis_id,
+                "title": raw_vuln.get("title", "Untitled Vulnerability"),
+                "description": raw_vuln.get("description", ""),
+                "vulnerability_type": raw_vuln.get("vulnerability_type", "UNKNOWN"),
+                "severity": raw_vuln.get("severity", "MEDIUM"),
+                "confidence": raw_vuln.get("confidence", 0.5),
+                "creator": self.agent_name,
+                "status": "proposed",
+                "timestamp": datetime.datetime.now().isoformat()
+            }
+            
+            # Add code context
+            if context.get('file_path'):
+                hypothesis["file_path"] = context.get('file_path')
+            if context.get('function_name'):
+                hypothesis["function_name"] = context.get('function_name')
+            if context.get('line_number') is not None:
+                hypothesis["line_number"] = context.get('line_number')
+            if context.get('node_id') is not None:
+                hypothesis["node_id"] = context.get('node_id')
+                
+            # Add taint flow information if available
+            if context.get('taint_flow'):
+                hypothesis["taint_flow"] = context.get('taint_flow')
+                
+            # Add code snippet for reference
+            if code:
+                hypothesis["code_snippet"] = code[:1000] if len(code) > 1000 else code
+                
+            # Create the hypothesis in the knowledge repository
+            self.knowledge_repository.add_hypothesis(
+                hypothesis_id=hypothesis_id,
+                title=hypothesis["title"],
+                description=hypothesis["description"],
+                vulnerability_type=hypothesis["vulnerability_type"],
+                confidence=hypothesis["confidence"],
+                metadata=hypothesis
+            )
+            
+            # Subscribe to the hypothesis
+            self.knowledge_repository.subscribe_to_hypothesis(self.agent_name, hypothesis_id)
+            
+            # Generate tasks for specialized agents
+            self._generate_tasks_for_hypothesis(hypothesis_id)
+            
+            # For immediate results, generate a preliminary report with patch recommendations
+            patch_recommendations = self._generate_preliminary_patch_recommendations(
+                hypothesis["vulnerability_type"], 
+                code, 
+                context
+            )
+            
+            # Add patch recommendations to the hypothesis
+            hypothesis["patch_recommendations"] = patch_recommendations
+            
+            # Update the hypothesis in the knowledge repository
+            self.knowledge_repository.update_hypothesis(
+                hypothesis_id=hypothesis_id,
+                updates={"metadata": {"patch_recommendations": patch_recommendations}}
+            )
+            
+            hypotheses.append(hypothesis)
+        
+        # Structure the output for downstream patch generation
+        result = {
+            "status": "success",
+            "hypotheses": hypotheses,
+            "patch_ready": True,
+            "timestamp": datetime.datetime.now().isoformat()
+        }
+        
+        # If we have confirmed hypotheses, include final reports
+        confirmed_reports = []
+        for hypothesis in hypotheses:
+            if hypothesis.get("status") == "confirmed":
+                report = self._generate_final_report(hypothesis["hypothesis_id"])
+                if report.get("status") == "success":
+                    confirmed_reports.append(report)
+        
+        if confirmed_reports:
+            result["confirmed_reports"] = confirmed_reports
+            
+        return result
     
-    def generate_patch_recommendations(self, vulnerability_type: str, code: str, context: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _generate_tasks_for_hypothesis(self, hypothesis_id: str):
+        """
+        Generate tasks for specialized agents based on the hypothesis.
+        
+        Args:
+            hypothesis_id: ID of the hypothesis to generate tasks for
+        """
+        hypothesis = self.knowledge_repository.get_hypothesis(hypothesis_id)
+        if not hypothesis:
+            return
+        
+        # Determine which agents to involve
+        agent_tasks = self._determine_agent_assignments(hypothesis.vulnerability_type)
+        
+        # Create tasks for each agent
+        for agent_type, task_description in agent_tasks.items():
+            if agent_type in self.specialized_agents:
+                self._assign_task(agent_type, hypothesis_id, task_description)
+    
+    def _determine_agent_assignments(self, vulnerability_type: str) -> Dict[str, str]:
+        """
+        Determine which agents to involve based on vulnerability type.
+        
+        Args:
+            vulnerability_type: Type of vulnerability
+            
+        Returns:
+            Dictionary mapping agent types to task descriptions
+        """
+        # Default assignments
+        assignments = {
+            "taint_analyzer": "Analyze data flow and taint propagation.",
+            "exploit_simulator": "Attempt to generate a proof-of-concept exploit."
+        }
+        
+        # Customize assignments based on vulnerability type
+        vulnerability_type = vulnerability_type or ""
+        vuln_type_lower = vulnerability_type.lower()
+        
+        if "sql" in vuln_type_lower or "injection" in vuln_type_lower:
+            assignments["taint_analyzer"] = "Focus on the injection point and database interaction."
+        elif "xss" in vuln_type_lower:
+            assignments["taint_analyzer"] = "Trace the data flow from source to render."
+        elif "auth" in vuln_type_lower or "idor" in vuln_type_lower:
+            assignments["auth_analyzer"] = "Analyze for missing or improper authorization checks."
+            # We might not need a taint analyzer for a pure auth bug
+            if "taint_analyzer" in assignments:
+                del assignments["taint_analyzer"]
+        elif "logic" in vuln_type_lower:
+            assignments["business_logic_analyzer"] = "Analyze the feature for potential abuse or state machine flaws."
+        elif "config" in vuln_type_lower:
+            assignments["config_analyzer"] = "Audit the configuration for this vulnerability."
+
+        # Ensure the Business Logic Analyzer always runs to catch design flaws
+        if "business_logic_analyzer" not in assignments:
+            assignments["business_logic_analyzer"] = "General business logic review for abuse scenarios."
+
+        return assignments
+
+    def _generate_hypothesis(self, taint_flow: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Generate a vulnerability hypothesis from a taint flow.
+        
+        Args:
+            taint_flow: Taint flow data
+            
+        Returns:
+            Generated hypothesis details (not a created hypothesis object)
+        """
+        # Extract relevant information from the taint flow
+        source = taint_flow.get("source", {})
+        sink = taint_flow.get("sink", {})
+        
+        # Prepare prompt for the LLM
+        prompt = f"""
+        Analyze this taint flow for potential security vulnerabilities:
+        
+        Source: {json.dumps(source, indent=2)}
+        Sink: {json.dumps(sink, indent=2)}
+        
+        Is this a security vulnerability? If so, provide a detailed analysis in the following JSON format:
+        {{
+            "title": "Brief title of the vulnerability",
+            "description": "Detailed description of the vulnerability, including how it could be exploited",
+            "vulnerability_type": "Type of vulnerability (e.g., SQL_INJECTION, XSS, CSRF, etc.)",
+            "severity": "HIGH/MEDIUM/LOW",
+            "confidence": "Confidence level from 0.0 to 1.0"
+        }}
+        
+        If this is not a security vulnerability, respond with an empty JSON object {{}}.
+        """
+        
+        # Call the LLM
+        messages = [
+            {"role": "system", "content": "You are a security expert analyzing potential vulnerabilities in a codebase."},
+            {"role": "user", "content": prompt}
+        ]
+        
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                response = self.llm_client.generate_content(
+                    messages=messages,
+                    temperature=0.2,
+                    max_tokens=4096,
+                    response_format={"type": "json_object"}
+                )
+                
+                # Process the response using our robust parser
+                parsed_response = self._process_llm_response(response.text)
+                
+                # Check if the response indicates a vulnerability
+                if not parsed_response or not parsed_response.get("title"):
+                    if attempt < max_retries - 1:
+                        logger.warning(f"Empty response from LLM (attempt {attempt+1}/{max_retries})")
+                        continue
+                    else:
+                        logger.warning(f"Using default hypothesis for {sink.get('type', 'UNKNOWN')}")
+                        return {
+                            "title": "Potential Security Vulnerability",
+                            "description": f"Potential vulnerability detected from {source.get('id', '')} to {sink.get('id', '')}.",
+                            "vulnerability_type": sink.get("type", "UNKNOWN"),
+                            "confidence": 0.5
+                        }
+                
+                return parsed_response
+            except Exception as e:
+                logger.error(f"Error generating hypothesis: {e}")
+                if attempt < max_retries - 1:
+                    continue
+                else:
+                    return {
+                        "title": "Untitled Vulnerability",
+                        "description": "Could not generate vulnerability details due to an error.",
+                        "vulnerability_type": "UNKNOWN",
+                        "confidence": 0.5
+                    }
+
+    def _generate_preliminary_patch_recommendations(self, vulnerability_type: str, code: str, context: Dict[str, Any]) -> List[Dict[str, Any]]:
         """
         Generate preliminary patch recommendations based on vulnerability type.
         
@@ -612,13 +1000,12 @@ class CoordinatorAgent(BaseAgent):
         Returns:
             List of patch recommendations
         """
+        # Create a prompt for the LLM
         prompt = f"""
         You are a security expert tasked with generating patch recommendations for a {vulnerability_type} vulnerability.
         
         Code:
-        ```
         {code}
-        ```
         
         Context:
         {json.dumps(context, indent=2)}
@@ -633,7 +1020,6 @@ class CoordinatorAgent(BaseAgent):
         
         Format your response as a JSON array of patch recommendations:
         
-        ```json
         [
             {{
                 "file_path": "path/to/file.py",
@@ -643,25 +1029,53 @@ class CoordinatorAgent(BaseAgent):
                 "explanation": "Explanation of why this fix works"
             }}
         ]
-        ```
         
         IMPORTANT:
         1. Make sure the patches are specific and directly applicable
         2. Include sufficient context in both old_code and new_code
-        3. Ensure your response is valid JSON
+        3. Only change what's necessary to fix the vulnerability
+        4. Ensure your response is valid JSON
         """
         
-        # Call LLM to generate patch recommendations
-        response = self.llm_client.generate_text(prompt)
+        messages = [
+            {"role": "system", "content": "You are a security expert specializing in generating precise code patches for vulnerabilities."},
+            {"role": "user", "content": prompt}
+        ]
         
-        try:
-            recommendations = json.loads(response)
-        except json.JSONDecodeError:
+        response = self._call_llm(messages, response_format={"type": "json_object"})
+        
+        # Process the LLM response using our robust JSON parser
+        from backend.llm.utils import parse_json_safely, extract_json_from_text
+        
+        if hasattr(response, 'text'):
+            response_text = response.text
+        else:
+            response_text = str(response)
+            
+        # Log the raw response for debugging
+        logger.info(f"Raw LLM response for patch recommendations: {response_text[:500]}...")
+            
+        # Try to parse the response as JSON
+        patch_recommendations = extract_json_from_text(response_text)
+        
+        # If parsing fails or result is not a list, return an empty list
+        if not patch_recommendations:
+            logger.warning("Failed to parse patch recommendations: result is None")
             return []
-        
-        return recommendations
-    
-    def generate_initial_hypotheses(self, code: str, context: Dict[str, Any]) -> List[Dict[str, Any]]:
+            
+        if not isinstance(patch_recommendations, list):
+            logger.warning(f"Parsed result is not a list, got {type(patch_recommendations)}: {patch_recommendations}")
+            # Try to convert to list if it's a dict with a relevant key
+            if isinstance(patch_recommendations, dict) and "recommendations" in patch_recommendations:
+                patch_recommendations = patch_recommendations["recommendations"]
+            elif isinstance(patch_recommendations, dict) and "patches" in patch_recommendations:
+                patch_recommendations = patch_recommendations["patches"]
+            else:
+                return []
+            
+        return patch_recommendations
+
+    def _generate_initial_hypotheses(self, code: str, context: Dict[str, Any]) -> List[Dict[str, Any]]:
         """
         Generate initial vulnerability hypotheses based on code and context.
         
@@ -672,13 +1086,12 @@ class CoordinatorAgent(BaseAgent):
         Returns:
             List of vulnerability hypotheses
         """
-        prompt = f"""
+        # Create a prompt for the LLM
+        prompt = """
         Analyze the following code for potential security vulnerabilities.
         
         Code:
-        ```
         {code}
-        ```
         
         Context:
         {context}
@@ -692,7 +1105,6 @@ class CoordinatorAgent(BaseAgent):
         
         Format your response as a valid JSON array of objects:
         
-        ```json
         [
             {{
                 "title": "Example Vulnerability",
@@ -702,25 +1114,92 @@ class CoordinatorAgent(BaseAgent):
                 "confidence": 0.9
             }}
         ]
-        ```
         
         IMPORTANT: 
         1. Use double quotes for all JSON strings, not single quotes
         2. If a string contains double quotes, they must be escaped with a backslash (\\")
         3. Do not include any explanations or text outside the JSON array
         4. Ensure your response is valid JSON that can be parsed by json.loads()
-        """
+        """.format(code=code, context=json.dumps(context, indent=2))
         
-        # Call LLM to generate initial hypotheses
-        response = self.llm_client.generate_text(prompt)
+        # Call the LLM
+        messages = [
+            {"role": "system", "content": "You are a security expert analyzing code for vulnerabilities."},
+            {"role": "user", "content": prompt}
+        ]
         
-        try:
-            hypotheses = json.loads(response)
-        except json.JSONDecodeError:
-            return self._generate_default_hypothesis(context)
+        # Make multiple attempts if needed
+        max_attempts = 3
+        for attempt in range(max_attempts):
+            response_text = ""
+            try:
+                response = self._call_llm(messages, response_format={"type": "json_object"})
+                
+                # Check for safety ratings and blocked responses
+                if not response or (response.prompt_feedback and response.prompt_feedback.block_reason):
+                    reason = response.prompt_feedback.block_reason if response and response.prompt_feedback else "No response"
+                    logger.warning(f"LLM prompt was blocked or no response: {reason} (attempt {attempt+1}/{max_attempts})")
+                    if attempt < max_attempts - 1:
+                        messages[1]["content"] += "\n\nIMPORTANT: You MUST respond with a valid JSON array, even if it's empty []."
+                        continue
+                    else:
+                        return self._generate_default_hypothesis(context)
+
+                if not response.candidates or not response.candidates[0].content.parts:
+                    logger.warning(f"LLM response is empty or blocked (attempt {attempt+1}/{max_attempts}).")
+                    if attempt < max_attempts - 1:
+                        messages[1]["content"] += "\n\nIMPORTANT: You MUST respond with a valid JSON array, even if it's empty []."
+                        continue
+                    else:
+                        return self._generate_default_hypothesis(context)
+                
+                # Extract the response text
+                response_text = response.text
+                
+                if not response_text or response_text.strip() == "":
+                    logger.warning(f"Empty response text from LLM (attempt {attempt+1}/{max_attempts})")
+                    if attempt < max_attempts - 1:
+                        # Try again with a more explicit prompt
+                        messages[1]["content"] += "\n\nIMPORTANT: You MUST respond with a valid JSON array, even if it's empty []."
+                        continue
+                    else:
+                        # If all attempts failed, return a default vulnerability based on context
+                        return self._generate_default_hypothesis(context)
+                
+                # Try multiple approaches to parse the response
+                vulnerabilities = None
+                
+                # Use robust JSON parsing
+                try:
+                    vulnerabilities = robust_json_parse(response_text)
+                    if isinstance(vulnerabilities, list):
+                        return vulnerabilities
+                    elif vulnerabilities is not None:
+                        # If it's not a list but is valid JSON, wrap it in a list
+                        return [vulnerabilities]
+                except Exception:
+                    pass
+                
+                # If all parsing attempts failed
+                logger.error(f"Failed to parse LLM response: {response_text}")
+                if attempt < max_attempts - 1:
+                    # Try again with a more explicit prompt
+                    messages[1]["content"] = prompt + "\n\nIMPORTANT: Your response MUST be valid JSON. Use double quotes for strings, not single quotes. Do not include any explanations or text outside the JSON array."
+                else:
+                    # If all attempts failed, return a default vulnerability based on context
+                    return self._generate_default_hypothesis(context)
+                    
+            except Exception as e:
+                logger.error(f"LLM response error: {e}")
+                if attempt < max_attempts - 1:
+                    logger.info(f"Retrying... (attempt {attempt+1}/{max_attempts})")
+                else:
+                    # If all attempts failed, return a default vulnerability based on context
+                    return self._generate_default_hypothesis(context)
         
-        return hypotheses
-    
+        # If we get here, all attempts failed
+        return self._generate_default_hypothesis(context)
+
     def _generate_default_hypothesis(self, context: Dict[str, Any]) -> List[Dict[str, Any]]:
         """
         Generate a default hypothesis based on context when LLM fails.
@@ -731,184 +1210,73 @@ class CoordinatorAgent(BaseAgent):
         Returns:
             List with a single default hypothesis
         """
-        return [
-            {
-                "title": "Potential Security Vulnerability",
-                "description": "A potential security vulnerability was detected but could not be automatically classified.",
-                "vulnerability_type": "UNKNOWN",
-                "severity": "MEDIUM",
-                "confidence": 0.3
-            }
-        ]
-    
-    def determine_agents_for_vulnerability(self, vulnerability_type: str) -> Dict[str, str]:
-        """
-        Determine which agents to involve based on vulnerability type.
+        # Extract information from context to create a reasonable default hypothesis
+        sink = context.get('sink', '') or ""
+        source = context.get('source', '') or ""
+        sink_lower = sink.lower()
+        source_lower = source.lower()
         
-        Args:
-            vulnerability_type: Type of vulnerability
-            
-        Returns:
-            Dictionary mapping agent types to task descriptions
-        """
-        agent_tasks = {}
+        # Determine vulnerability type based on sink and source characteristics
+        vulnerability_type = "GENERAL_INJECTION"  # Default to a more specific type than UNKNOWN
+        title = "Potential Data Injection Vulnerability"
+        description = f"Potential vulnerability detected where untrusted data from {source} flows to {sink} without proper validation."
         
-        # Map vulnerability types to relevant agents
-        if vulnerability_type in ["SQL_INJECTION", "XSS", "COMMAND_INJECTION", "SSRF", "PATH_TRAVERSAL"]:
-            agent_tasks["TaintAnalyzerAgent"] = f"Analyze data flow paths for {vulnerability_type} vulnerability."
-            
-        if vulnerability_type in ["AUTHENTICATION_BYPASS", "AUTHORIZATION_BYPASS", "BROKEN_ACCESS_CONTROL"]:
-            agent_tasks["AuthAnalyzerAgent"] = f"Analyze authentication and authorization mechanisms for {vulnerability_type} vulnerability."
-            
-        if vulnerability_type in ["BUSINESS_LOGIC_FLAW", "LOGIC_ERROR"]:
-            agent_tasks["BusinessLogicAnalyzerAgent"] = f"Analyze business logic for {vulnerability_type} vulnerability."
-            
-        if vulnerability_type in ["MISCONFIGURATION", "DEFAULT_CREDENTIALS", "WEAK_CRYPTO"]:
-            agent_tasks["ConfigAnalyzerAgent"] = f"Analyze configuration for {vulnerability_type} vulnerability."
-            
-        # Always include exploit simulation for confirmed vulnerabilities
-        agent_tasks["ExploitSimulatorAgent"] = f"Simulate exploitation of {vulnerability_type} vulnerability."
+        # Check sink patterns for specific vulnerability types
+        if any(x in sink_lower for x in ['raw', 'sql', 'query', 'database']):
+            vulnerability_type = "SQL_INJECTION"
+            title = "Potential SQL Injection"
+            description = f"Possible SQL injection vulnerability where user input from {source} flows to {sink} without proper sanitization."
+        elif any(x in sink_lower for x in ['render', 'template', 'html', 'script', 'dom']):
+            vulnerability_type = "XSS"
+            title = "Potential Cross-Site Scripting (XSS)"
+            description = f"Possible XSS vulnerability where user input from {source} flows to {sink} without proper escaping."
+        elif any(x in sink_lower for x in ['file', 'path', 'open', 'read', 'write', 'directory']):
+            vulnerability_type = "PATH_TRAVERSAL"
+            title = "Potential Path Traversal"
+            description = f"Possible path traversal vulnerability where user input from {source} flows to {sink} without proper validation."
+        elif any(x in sink_lower for x in ['exec', 'eval', 'system', 'popen', 'spawn', 'shell']):
+            vulnerability_type = "COMMAND_INJECTION"
+            title = "Potential Command Injection"
+            description = f"Possible command injection vulnerability where user input from {source} flows to {sink} without proper validation."
         
-        return agent_tasks
-    
-    def generate_agent_tasks(self, hypothesis_id: str):
-        """
-        Generate tasks for specialized agents based on the hypothesis.
+        logger.info(f"Generated default hypothesis of type {vulnerability_type}")
         
-        Args:
-            hypothesis_id: ID of the hypothesis to generate tasks for
-        """
-        hypothesis = self.knowledge_repository.get_hypothesis(hypothesis_id)
-        if not hypothesis:
-            return
-        
-        # Determine which agents to involve
-        agent_tasks = self.determine_agents_for_vulnerability(hypothesis.vulnerability_type)
-        
-        # Create tasks for each agent
-        for agent_type, task_description in agent_tasks.items():
-            if agent_type in self.specialized_agents:
-                self._assign_task(agent_type, hypothesis_id, task_description)
-    
-    def register_agent(self, agent_type: str, agent: BaseAgent):
-        """
-        Register a specialized agent with the coordinator.
-        
-        Args:
-            agent_type: Type of the agent
-            agent: Agent instance
-        """
-        self.specialized_agents[agent_type] = agent
-    
-    def get_knowledge_repository(self) -> KnowledgeRepository:
-        """
-        Get the knowledge repository.
-        
-        Returns:
-            Knowledge repository instance
-        """
-        return self.knowledge_repository
-    
-    def _process_llm_response(self, response_text: str) -> Dict[str, Any]:
-        """
-        Process the LLM response text into a structured format.
-        
-        Args:
-            response_text: Raw response from the LLM
-            
-        Returns:
-            Structured response data
-        """
-        try:
-            return json.loads(response_text)
-        except json.JSONDecodeError:
-            return {"error": "Failed to parse LLM response as JSON"}
-    
-    def generate_hypothesis_from_taint_flow(self, taint_flow: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Generate a vulnerability hypothesis from a taint flow.
-        
-        Args:
-            taint_flow: Taint flow data
-            
-        Returns:
-            Generated hypothesis details (not a created hypothesis object)
-        """
-        source = taint_flow.get("source", {})
-        sink = taint_flow.get("sink", {})
-        code = taint_flow.get("code", "")
-        context = taint_flow.get("context", {})
-        
-        prompt = f"""
-        Analyze this taint flow for potential security vulnerabilities:
-        
-        Source: {json.dumps(source, indent=2)}
-        Sink: {json.dumps(sink, indent=2)}
-        
-        Code to analyze:
-        ```
-        {code}
-        ```
-        
-        Additional context:
-        {json.dumps(context, indent=2)}
-        
-        Analyze the code to determine:
-        1. If there is a data flow vulnerability from the source to the sink
-        2. The specific vulnerability type (e.g., SQL injection, XSS, path traversal)
-        3. The specific vulnerable functions and code paths
-        4. The severity of the vulnerability
-        5. How the vulnerability could be exploited
-        6. How the vulnerability could be remediated
-        
-        Return your analysis as a JSON object with the following structure:
-        {{
-            "vulnerability_detected": true/false,
-            "vulnerability_type": "Type of vulnerability (e.g., SQL_INJECTION, XSS, PATH_TRAVERSAL)",
-            "severity": "HIGH/MEDIUM/LOW",
-            "confidence": 0.8, // Value between 0 and 1
-            "description": "Detailed description of the vulnerability",
-            "vulnerable_functions": ["function1", "function2"], // List of vulnerable function names
-            "vulnerable_paths": ["path1", "path2"], // List of vulnerable paths (e.g., "file.py:function:line")
-            "exploitation": "Description of how the vulnerability could be exploited",
-            "remediation": "Description of how the vulnerability could be remediated",
-            "code_snippet": "Relevant code snippet showing the vulnerability"
-        }}
-        
-        Your response must be valid JSON. Do not include any explanations or text outside the JSON object.
-        """
-        
-        # Call LLM to analyze the taint flow
-        response = self.llm_client.generate_text(prompt)
-        
-        try:
-            analysis = json.loads(response)
-        except json.JSONDecodeError:
-            analysis = self._generate_default_taint_analysis(source, sink, code)
-        
-        return analysis
-    
-    def _generate_default_taint_analysis(self, source: Dict, sink: Dict, code: str) -> Dict[str, Any]:
-        """
-        Generate a default analysis when LLM fails.
-        
-        Args:
-            source: Source of the data flow
-            sink: Sink of the data flow
-            code: Code being analyzed
-            
-        Returns:
-            Default analysis result
-        """
-        return {
-            "vulnerability_detected": True,
-            "vulnerability_type": "POTENTIAL_INJECTION",
+        return [{
+            "title": title,
+            "description": description,
+            "vulnerability_type": vulnerability_type,
             "severity": "MEDIUM",
-            "confidence": 0.5,
-            "description": f"Potential data flow from untrusted source to sensitive sink detected.",
-            "vulnerable_functions": [],
-            "vulnerable_paths": [],
-            "exploitation": "Unknown - analysis failed",
-            "remediation": "Implement proper input validation and sanitization",
-            "code_snippet": code[:200] + "..." if len(code) > 200 else code
-        } 
+            "confidence": 0.5
+        }]
+
+
+def create_coordinator_agent(
+    llm_client=None,
+    knowledge_repository=None,
+    specialized_agents=None,
+    temperature: float = 0.2,
+    max_tokens: int = 65535,
+    project_root: Optional[str] = None
+):
+    """
+    Create a CoordinatorAgent instance.
+    
+    Args:
+        llm_client: LLM client for agent reasoning
+        knowledge_repository: Shared knowledge repository
+        specialized_agents: Dictionary of specialized agents
+        temperature: Temperature for LLM generation
+        max_tokens: Maximum tokens for LLM generation
+        project_root: Root directory of the project
+        
+    Returns:
+        CoordinatorAgent instance
+    """
+    return CoordinatorAgent(
+        llm_client=llm_client,
+        knowledge_repository=knowledge_repository,
+        specialized_agents=specialized_agents,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        project_root=project_root
+    )

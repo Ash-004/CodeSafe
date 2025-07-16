@@ -10,6 +10,7 @@ import sys
 import json
 import logging
 import argparse
+import asyncio
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 from dotenv import load_dotenv
@@ -61,17 +62,17 @@ def analyze_callgraph(callgraph: Dict[str, Any], max_flows: Optional[int] = None
     """
     logger.info("Analyzing callgraph...")
     
-    # Initialize the LLM client
+    # Initialize the LLM client with environment credentials
     try:
-        # The new gcloud account and project details
-        project_id = "qwiklabs-gcp-01-29ad244c7a8e"
-        location = "us-west4"
+        project_id = os.environ.get("GOOGLE_CLOUD_PROJECT_ID", "your-project-id")
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4")
+        credentials_file = os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE")
         
-        # Initialize without the hardcoded credentials file
         llm_client = VertexAIClient(
             project_id=project_id,
             location=location,
-            model_name="gemini-2.5-flash"
+            model_name="gemini-2.5-flash",
+            credentials_file=credentials_file
         )
     except Exception as e:
         logger.error(f"Failed to initialize Vertex AI client: {e}")
@@ -91,13 +92,33 @@ def analyze_callgraph(callgraph: Dict[str, Any], max_flows: Optional[int] = None
     
     # Analyze taint flows
     logger.info(f"Starting analysis of all {len(taint_flows)} taint flows...")
-    # Run analysis to obtain individual hypotheses (as dictionaries)
-    hypotheses = agent_manager.analyze_taint_flows(taint_flows)
-
+    try:
+        # Run analysis to obtain individual hypotheses (as dictionaries)
+        agent_manager.analyze_taint_flows(taint_flows)
+        logger.info("Taint flow analysis completed successfully")
+        
+        # Get hypotheses from knowledge repository
+        all_hypotheses = agent_manager.knowledge_repository.get_all_hypotheses()
+        logger.info(f"Retrieved {len(all_hypotheses)} hypotheses from knowledge repository")
+        
+        # Run specialized agent analysis tasks on the generated hypotheses
+        if all_hypotheses:
+            logger.info(f"Running specialized agent analysis on {len(all_hypotheses)} hypotheses...")
+            agent_manager._run_analysis_tasks(all_hypotheses)
+            
+            # Validate vulnerabilities using exploit simulator and MCTS
+            logger.info(f"Validating {len(all_hypotheses)} vulnerabilities...")
+            agent_manager._validate_vulnerabilities(all_hypotheses)
+        else:
+            logger.warning("No hypotheses found in knowledge repository - skipping agent orchestration")
+    except Exception as e:
+        logger.error(f"Error during analysis workflow: {e}", exc_info=True)
+    
     # Build a richer results structure with an overall summary
     summary = agent_manager.knowledge_repository.get_summary()
+    all_hypotheses = agent_manager.knowledge_repository.get_all_hypotheses()
     results = {
-        "hypotheses": hypotheses,
+        "hypotheses": all_hypotheses,
         "summary": summary,
     }
 
@@ -114,10 +135,10 @@ def main():
     parser = argparse.ArgumentParser(description="Analyze a Django callgraph for vulnerabilities.")
     parser.add_argument('--callgraph', required=True, help='Path to callgraph JSON file')
     parser.add_argument('--max-flows', type=int, help='Maximum number of taint flows to analyze')
-    parser.add_argument('--project-id', default="qwiklabs-gcp-00-7fa6831ff65d", help='Google Cloud project ID')
-    parser.add_argument('--location', default="us-east4", help='Google Cloud location for Vertex AI')
+    parser.add_argument('--project-id', default=os.environ.get("GOOGLE_CLOUD_PROJECT_ID", "your-project-id"), help='Google Cloud project ID')
+    parser.add_argument('--location', default=os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"), help='Google Cloud location for Vertex AI')
     parser.add_argument('--model-name', default="gemini-2.5-flash", help='Model name for Vertex AI')
-    parser.add_argument("--credentials-file", type=str, default=None, help="Path to Google Cloud credentials file")
+    parser.add_argument("--credentials-file", type=str, default=os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE"), help="Path to Google Cloud credentials file")
     
     args = parser.parse_args()
     
@@ -130,10 +151,10 @@ def main():
         logger.error(f"Failed to load callgraph file: {e}")
         return
 
-    # Initialize Vertex AI client
+    # Initialize Vertex AI client with environment credentials
     vertex_ai_client = VertexAIClient(
         project_id=args.project_id,
-        location=args.location,
+        location=args.location, 
         model_name=args.model_name,
         credentials_file=args.credentials_file
     )
@@ -150,10 +171,23 @@ def main():
     if args.max_flows is not None:
         taint_flows = taint_flows[:args.max_flows]
 
-    # Analyze the taint flows
+    # Analyze the taint flows with async optimization for better performance
     logger.info(f"Starting analysis of all {len(taint_flows)} taint flows...")
-    # Run analysis to obtain individual hypotheses (as dictionaries)
-    hypotheses = agent_manager.analyze_taint_flows(taint_flows)
+    
+    # Check if async analysis is available and should be used
+    use_async = len(taint_flows) > 3  # Use async for more than 3 flows for better performance
+    
+    if use_async:
+        try:
+            # Use async analysis for better performance with multiple flows
+            logger.info("Using async analysis for enhanced performance")
+            hypotheses = asyncio.run(agent_manager.analyze_taint_flows_async(taint_flows))
+        except Exception as e:
+            logger.warning(f"Async analysis failed, falling back to sync: {e}")
+            hypotheses = agent_manager.analyze_taint_flows(taint_flows)
+    else:
+        # Use sync analysis for small numbers of flows
+        hypotheses = agent_manager.analyze_taint_flows(taint_flows)
 
     # Build richer results structure with overall summary
     summary = agent_manager.knowledge_repository.get_summary()

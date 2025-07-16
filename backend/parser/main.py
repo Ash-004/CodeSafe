@@ -11,6 +11,10 @@ import networkx as nx
 import matplotlib.pyplot as plt
 import subprocess
 from pathlib import Path
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
 from .ast.ast_parser import EnhancedASTParser
 from .graph.call_graph_builder import CallGraphBuilder
@@ -239,7 +243,11 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
         llm_client = None
         try:
             from backend.llm.vertex_client import VertexAIClient
-            llm_client = VertexAIClient()
+            llm_client = VertexAIClient(
+                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT_ID"),
+                location=os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"),
+                credentials_file=os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE")
+            )
             logger.info("LLM client initialized for Django analysis")
         except Exception as e:
             logger.warning(f"Could not initialize LLM client for Django analysis: {e}")
@@ -390,7 +398,11 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
         llm_client = None
         try:
             from backend.llm.vertex_client import VertexAIClient
-            llm_client = VertexAIClient()
+            llm_client = VertexAIClient(
+                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT_ID"),
+                location=os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"),
+                credentials_file=os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE")
+            )
         except Exception as e:
             logger.error(f"Enhanced taint analysis requires LLM client: {e}")
             
@@ -448,7 +460,11 @@ def analyze_target(target_path: str, output_path: str, security_analysis: bool =
         llm_client = None
         try:
             from backend.llm.vertex_client import VertexAIClient
-            llm_client = VertexAIClient()
+            llm_client = VertexAIClient(
+                project_id=os.environ.get("GOOGLE_CLOUD_PROJECT_ID"),
+                location=os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"),
+                credentials_file=os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE")
+            )
             logger.info("LLM client initialized for enhanced analysis")
         except Exception as e:
             logger.warning(f"Could not initialize LLM client: {e}. Running without enhanced features.")

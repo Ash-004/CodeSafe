@@ -9,6 +9,10 @@ import os
 import logging
 from typing import List, Dict, Any, Optional, Union, Tuple
 import json
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -86,10 +90,15 @@ class OWASPMCTSrRAG:
         """Get or initialize LLM client."""
         if self.llm_client is None:
             try:
-                from openai import OpenAI
-                self.llm_client = OpenAI()
-            except ImportError:
-                logger.error("Failed to import OpenAI. Please install with: pip install openai")
+                from backend.llm.vertex_client import create_vertex_ai_client
+                self.llm_client = create_vertex_ai_client(
+                    project_id=os.environ.get("GOOGLE_CLOUD_PROJECT_ID"),
+                    location=os.environ.get("GOOGLE_CLOUD_LOCATION", "us-east4"),
+                    credentials_file=os.environ.get("GOOGLE_CLOUD_CREDENTIALS_FILE")
+                )
+                logger.info("Initialized Vertex AI client for MCTSR RAG")
+            except Exception as e:
+                logger.error(f"Failed to initialize Vertex AI client: {e}")
                 raise
         return self.llm_client
     
@@ -106,6 +115,46 @@ class OWASPMCTSrRAG:
                 raise
         return self.query_engine
     
+    def query(self, query_text: str, k: int = 3) -> str:
+        """
+        Query the OWASP knowledge base and return relevant context as a formatted string.
+        This method provides a unified interface for the MCTS validator.
+        
+        Args:
+            query_text: The query text (typically vulnerability type)
+            k: Number of results to return
+            
+        Returns:
+            Formatted string containing relevant OWASP context
+        """
+        try:
+            # Retrieve OWASP context using existing method
+            context_items = self.retrieve_owasp_context(query_text, k=k, use_transformations=True)
+            
+            if not context_items:
+                return f"No OWASP context found for query: {query_text}"
+            
+            # Format the context items into a readable string
+            formatted_context = f"OWASP Knowledge Base - {query_text.upper()} Analysis:\n\n"
+            
+            for i, item in enumerate(context_items, 1):
+                test_id = item.get('test_id', 'Unknown')
+                title = item.get('title', 'Unknown Title')
+                category = item.get('category_name', 'Unknown Category')
+                content = item.get('content', '')[:300] + "..." if len(item.get('content', '')) > 300 else item.get('content', '')
+                relevance = item.get('relevance', 0)
+                
+                formatted_context += f"{i}. {test_id}: {title}\n"
+                formatted_context += f"   Category: {category}\n"
+                formatted_context += f"   Relevance: {relevance:.2f}\n"
+                formatted_context += f"   Content: {content}\n\n"
+            
+            return formatted_context
+            
+        except Exception as e:
+            logger.error(f"Error in query method: {e}")
+            return f"Error retrieving OWASP context: {str(e)}"
+
     def retrieve_owasp_context(self, query: str, k: int = 3, use_transformations: bool = True) -> List[Dict[str, Any]]:
         """
         Retrieve relevant OWASP context for a security testing query.
@@ -242,15 +291,18 @@ class OWASPMCTSrRAG:
         """
         
         try:
-            response = llm.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=[{"role": "user", "content": prompt}],
+            # Use Vertex AI client with generate method
+            messages = [{"role": "user", "content": prompt}]
+            response = llm.generate(
+                messages,
                 temperature=0.3,
-                max_tokens=500,
+                max_tokens=65536,
                 response_format={"type": "json_object"}
             )
             
-            result = json.loads(response.choices[0].message.content)
+            # Extract text from response
+            response_text = response.text if hasattr(response, 'text') else str(response)
+            result = json.loads(response_text)
             
             # Add attack vector info to result
             result['attack_vector'] = {
@@ -401,4 +453,4 @@ if __name__ == "__main__":
     results = mctsr_rag.analyze_code_security(code_snippet)
     
     # Print results
-    print(json.dumps(results, indent=2)) 
+    print(json.dumps(results, indent=2))

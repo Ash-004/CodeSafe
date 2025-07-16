@@ -2,6 +2,8 @@ import logging
 from typing import Dict, Any, Optional, List
 from backend.llm.agents.base import BaseAgent
 from backend.llm.agents.knowledge_repository import KnowledgeRepository
+import json
+import datetime
 
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -330,6 +332,249 @@ class ConfigAnalyzerAgent(BaseAgent):
             # Use Django settings analyzer as a fallback
             return self._check_django_settings(config_snippet)
 
+    async def analyze_async(self, input_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Asynchronous version of analyze method for enhanced performance.
+        
+        Args:
+            input_data: Dictionary containing configuration data and type
+            
+        Returns:
+            Dictionary with analysis results
+        """
+        config_type = input_data.get("config_type", "unknown")
+        
+        if config_type == "django":
+            settings_snippet = input_data.get("config_snippet")
+            if not settings_snippet:
+                return {"status": "error", "message": "Missing Django settings snippet."}
+            return await self._check_django_settings_async(settings_snippet)
+            
+        elif config_type == "flask":
+            config_snippet = input_data.get("config_snippet")
+            if not config_snippet:
+                return {"status": "error", "message": "Missing Flask configuration snippet."}
+            return await self._check_flask_config_async(config_snippet)
+            
+        elif config_type == "dotenv":
+            env_content = input_data.get("config_snippet")
+            if not env_content:
+                return {"status": "error", "message": "Missing .env file content."}
+            return await self._check_dotenv_file_async(env_content)
+            
+        else:
+            # Generic configuration analysis
+            config_snippet = input_data.get("config_snippet")
+            if not config_snippet:
+                return {"status": "error", "message": "Missing configuration snippet."}
+                
+            # Use Django settings analyzer as a fallback
+            return await self._check_django_settings_async(config_snippet)
+
+    async def _check_django_settings_async(self, settings_snippet: str) -> Dict[str, Any]:
+        """
+        Asynchronous version of Django settings analysis for enhanced performance.
+        """
+        prompt = f"""
+        Analyze the following Django settings.py snippet for security misconfigurations:
+
+        {settings_snippet}
+
+        Check for these common Django security issues:
+        1. DEBUG = True in production
+        2. SECRET_KEY hardcoded or using default value
+        3. ALLOWED_HOSTS = [] or ['*'] 
+        4. Missing security middleware in MIDDLEWARE
+        5. Insecure database configurations
+        6. Missing or weak session cookie settings
+        7. Improper CORS configuration
+        8. Missing CSRF protection
+        9. Insecure file upload settings
+        10. Missing security headers
+
+        For each issue found, provide:
+        - The problematic setting
+        - Why it's a security issue
+        - The recommended secure configuration
+
+        Format as JSON with this structure:
+        {{
+            "issues": [
+                {{
+                    "type": "issue_type",
+                    "severity": "HIGH/MEDIUM/LOW", 
+                    "setting": "problematic_setting",
+                    "description": "why_its_insecure",
+                    "recommendation": "secure_configuration"
+                }}
+            ],
+            "summary": "overall_assessment"
+        }}
+        """
+        
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": prompt}
+        ]
+        
+        try:
+            response = await self.async_call_llm(messages, response_format={"type": "json_object"})
+            response_text = response.text if hasattr(response, 'text') else str(response)
+            
+            try:
+                result = json.loads(response_text)
+                return {
+                    "status": "success",
+                    "config_type": "django",
+                    "analysis": result,
+                    "timestamp": datetime.datetime.now().isoformat()
+                }
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse async Django settings JSON: {e}")
+                # Fallback to sync method
+                return self._check_django_settings(settings_snippet)
+                
+        except Exception as e:
+            logger.error(f"Error checking Django settings async: {e}")
+            # Fallback to sync method
+            return self._check_django_settings(settings_snippet)
+
+    async def _check_flask_config_async(self, config_snippet: str) -> Dict[str, Any]:
+        """
+        Asynchronous version of Flask configuration analysis for enhanced performance.
+        """
+        prompt = f"""
+        Analyze the following Flask configuration snippet for security misconfigurations:
+
+        {config_snippet}
+
+        Check for these common Flask security issues:
+        1. DEBUG = True in production
+        2. SECRET_KEY hardcoded or using default value
+        3. Missing CSRF protection
+        4. Insecure session cookie settings
+        5. Missing security headers
+        6. Improper CORS configuration
+        7. Insecure file upload settings
+        8. Missing authentication/authorization
+        9. Weak database configurations
+        10. Missing input validation
+
+        For each issue found, provide:
+        - The problematic setting
+        - Why it's a security issue
+        - The recommended secure configuration
+
+        Format as JSON with this structure:
+        {{
+            "issues": [
+                {{
+                    "type": "issue_type",
+                    "severity": "HIGH/MEDIUM/LOW",
+                    "setting": "problematic_setting", 
+                    "description": "why_its_insecure",
+                    "recommendation": "secure_configuration"
+                }}
+            ],
+            "summary": "overall_assessment"
+        }}
+        """
+        
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": prompt}
+        ]
+        
+        try:
+            response = await self.async_call_llm(messages, response_format={"type": "json_object"})
+            response_text = response.text if hasattr(response, 'text') else str(response)
+            
+            try:
+                result = json.loads(response_text)
+                return {
+                    "status": "success",
+                    "config_type": "flask",
+                    "analysis": result,
+                    "timestamp": datetime.datetime.now().isoformat()
+                }
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse async Flask config JSON: {e}")
+                # Fallback to sync method
+                return self._check_flask_config(config_snippet)
+                
+        except Exception as e:
+            logger.error(f"Error checking Flask config async: {e}")
+            # Fallback to sync method
+            return self._check_flask_config(config_snippet)
+
+    async def _check_dotenv_file_async(self, env_content: str) -> Dict[str, Any]:
+        """
+        Asynchronous version of .env file analysis for enhanced performance.
+        """
+        prompt = f"""
+        Analyze the following .env file content for security issues:
+
+        {env_content}
+
+        Check for these common .env file security issues:
+        1. Hardcoded passwords or API keys
+        2. Default or weak secret keys
+        3. Database credentials exposed
+        4. Debug mode enabled in production
+        5. Insecure URLs or endpoints
+        6. Missing encryption keys
+        7. Weak authentication tokens
+        8. Exposed third-party service credentials
+        9. Production vs development environment mixing
+        10. Insufficient access controls
+
+        For each issue found, provide:
+        - The problematic variable
+        - Why it's a security issue
+        - The recommended secure approach
+
+        Format as JSON with this structure:
+        {{
+            "issues": [
+                {{
+                    "type": "issue_type",
+                    "severity": "HIGH/MEDIUM/LOW",
+                    "variable": "problematic_variable",
+                    "description": "why_its_insecure", 
+                    "recommendation": "secure_approach"
+                }}
+            ],
+            "summary": "overall_assessment"
+        }}
+        """
+        
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": prompt}
+        ]
+        
+        try:
+            response = await self.async_call_llm(messages, response_format={"type": "json_object"})
+            response_text = response.text if hasattr(response, 'text') else str(response)
+            
+            try:
+                result = json.loads(response_text)
+                return {
+                    "status": "success",
+                    "config_type": "dotenv",
+                    "analysis": result,
+                    "timestamp": datetime.datetime.now().isoformat()
+                }
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse async .env analysis JSON: {e}")
+                # Fallback to sync method
+                return self._check_dotenv_file(env_content)
+                
+        except Exception as e:
+            logger.error(f"Error checking .env file async: {e}")
+            # Fallback to sync method
+            return self._check_dotenv_file(env_content)
+
 def create_config_analyzer(llm_client=None, knowledge_repository=None, project_root=None):
     """
     Create a configuration analyzer agent.
@@ -346,4 +591,4 @@ def create_config_analyzer(llm_client=None, knowledge_repository=None, project_r
         llm_client=llm_client,
         knowledge_repository=knowledge_repository,
         project_root=project_root
-    ) 
+    )
