@@ -182,3 +182,9 @@ test_json_fixes.py
 test_json_parsing.py
 test_parallel_analysis.py
 vulnerable-django-app_semgrep_enricher.json
+tool/
+check_available_models.py
+check_gemini_models.py
+test_langchain_models.py
+chroma_guardian_db/
+nvd_cve_cache.json

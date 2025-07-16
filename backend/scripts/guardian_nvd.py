@@ -200,7 +200,12 @@ def analyze_dependencies_with_enhanced_llm(project_usage: dict, cve_kb: dict):
     
     embeddings = GoogleGenerativeAIEmbeddings(model="models/embedding-001")
     vector_db = Chroma.from_documents(chunked_docs, embeddings)
-    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash-latest", temperature=0.3)
+    llm = ChatGoogleGenerativeAI(
+        model="gemini-2.0-flash-lite", 
+        temperature=0.3,
+        streaming=False,  # Disable streaming to get complete responses
+        verbose=False     # Reduce verbose output
+    )
     retriever = vector_db.as_retriever(search_kwargs={"k": 6})
     
     # 3.3: Enhanced Security Intelligence Prompt
@@ -241,7 +246,9 @@ Be thorough but practical. Focus on real-world implications and actionable insig
         llm=llm,
         chain_type="stuff",
         retriever=retriever,
-        chain_type_kwargs={"prompt": ENHANCED_PROMPT}
+        chain_type_kwargs={"prompt": ENHANCED_PROMPT},
+        verbose=False,  # Disable verbose output
+        return_source_documents=False  # Don't return source documents
     )
     
     print("  [✓] Enhanced LLM Security Analysis System Ready!")
@@ -279,14 +286,53 @@ Be thorough but practical. Focus on real-world implications and actionable insig
     try:
         print("🤖 COMPREHENSIVE SECURITY INTELLIGENCE REPORT")
         print("-" * 50)
-        comprehensive_report = rag_chain.invoke(comprehensive_question)['result']
-        print(comprehensive_report)
+        
+        # Get complete response before printing
+        try:
+            response = rag_chain.invoke(comprehensive_question)
+            comprehensive_report = response.get('result', 'No analysis available')
+            
+            # Print the entire report at once for instant display
+            print("=" * 70)
+            print("🚀 ENHANCED GUARDIAN NVD - LLM SECURITY INTELLIGENCE")
+            print(f"📋 Project: {args.project_name}")
+            print("=" * 70)
+            print(comprehensive_report)
+            print("=" * 70)
+            
+        except Exception as llm_error:
+            print(f"⚠️  LLM Analysis Error: {llm_error}")
+            print("Continuing with basic analysis...")
+            
+            # Provide a basic fallback analysis
+            basic_analysis = f"""
+**🔍 SECURITY ASSESSMENT:** ATTENTION NEEDED
+
+**📊 PACKAGE ANALYSIS:**
+Analyzed {len(all_packages)} dependencies: {', '.join(all_packages[:5])}{'...' if len(all_packages) > 5 else ''}
+
+**🚨 KEY RECOMMENDATIONS:**
+1. **Keep dependencies updated** - Ensure all packages are using the latest stable versions
+2. **Monitor for vulnerabilities** - Set up automated scanning for new CVEs
+3. **Review usage patterns** - Audit how third-party packages are being used
+4. **Implement security practices** - Use virtual environments and dependency pinning
+
+**🛡️ NEXT STEPS:**
+• Review each dependency for known vulnerabilities
+• Implement dependency scanning in CI/CD pipeline
+• Consider using tools like Safety, Bandit, or Snyk
+• Regular security audits and updates
+            """
+            print(basic_analysis)
+        
+        print("\n")  # Add spacing after complete report
         
         # Individual package deep-dive for high-risk items
         print("\n" + "="*70)
         print("🔍 DETAILED PACKAGE-LEVEL ANALYSIS")
         print("="*70)
         
+        analyzed_packages = 0
         for pkg, usage in project_usage.items():
             if len(usage) > 5:  # Focus on heavily used packages
                 print(f"\n📦 DEEP DIVE: {pkg.upper()}")
@@ -306,10 +352,22 @@ Be thorough but practical. Focus on real-world implications and actionable insig
                 """
                 
                 try:
-                    pkg_report = rag_chain.invoke(pkg_question)['result']
+                    response = rag_chain.invoke(pkg_question)
+                    pkg_report = response.get('result', 'No analysis available')
                     print(pkg_report)
-                except Exception as e:
-                    print(f"Analysis temporarily unavailable for {pkg}: {e}")
+                    analyzed_packages += 1
+                except Exception as pkg_error:
+                    print(f"⚠️  Analysis temporarily unavailable for {pkg}: {pkg_error}")
+                
+                print("\n")  # Add spacing after each package report
+                
+                # Limit to prevent too many API calls
+                if analyzed_packages >= 5:
+                    remaining_packages = len([p for p, u in project_usage.items() if len(u) > 5]) - analyzed_packages
+                    if remaining_packages > 0:
+                        print(f"\n📝 Note: {remaining_packages} additional packages with significant usage patterns were found.")
+                        print("   Run analysis again for detailed reports on remaining packages.")
+                    break
         
     except Exception as e:
         print(f"Analysis error: {e}")
@@ -331,11 +389,11 @@ def main():
     args = parser.parse_args()
 
     # --- Configuration ---
-    GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
-    NVD_API_KEY = os.environ.get("NVD_API_KEY")
+    GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    NVD_API_KEY = os.environ.get("NVD_API_KEY") or os.environ.get("NVPC_API_KEY")
     
     if not GOOGLE_API_KEY:
-        print("[!] Setup needed: Please set GOOGLE_API_KEY environment variable.")
+        print("[!] Setup needed: Please set GOOGLE_API_KEY or GEMINI_API_KEY environment variable.")
         return
 
     print("="*70)
