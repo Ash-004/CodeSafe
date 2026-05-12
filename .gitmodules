@@ -1,0 +1,9 @@
+[submodule "benchmarks/vulnado"]
+	path = benchmarks/vulnado
+	url = https://github.com/repo-scan-demo/vulnado
+[submodule "benchmarks/webgoat"]
+	path = benchmarks/webgoat
+	url = https://github.com/WebGoat/WebGoat
+[submodule "benchmarks/cwe-bench-java"]
+	path = benchmarks/cwe-bench-java
+	url = https://github.com/iris-sast/cwe-bench-java

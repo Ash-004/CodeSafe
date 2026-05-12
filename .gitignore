@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Venvs
+.venv/
+venv/
+env/
+
+# Build
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Tests / type checkers
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Maven artifacts
+tools/openrewrite-recipe/emit/target/
+
+# Praetor runtime artifacts
+.praetor/
+*.db
+*.sqlite
+audit.jsonl
+RESULTS.json
+benchmarks/RESULTS.json
+
+# Cosign spike artifacts (contain OIDC certs with email)
+manifest.json
+manifest.cosign.json
+*.sig
+*.crt
+
+# Secrets — never commit
+*sa.json
+*service-account*.json
+*-credentials.json
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

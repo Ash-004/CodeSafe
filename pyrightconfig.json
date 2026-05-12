@@ -1,0 +1,8 @@
+{
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "include": ["praetor", "tests"],
+  "exclude": ["**/__pycache__", "**/.venv", "benchmarks", "tools"],
+  "reportMissingImports": "warning"
+}

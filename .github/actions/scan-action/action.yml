@@ -1,0 +1,62 @@
+name: 'Praetor security scan'
+description: 'LLM-driven SAST: spec mining + CodeQL taint + LLM verifier'
+author: 'Praetor contributors'
+branding:
+  icon: 'shield'
+  color: 'red'
+
+inputs:
+  path:
+    description: 'Repository root to scan (default: working directory).'
+    required: false
+    default: '.'
+  config:
+    description: 'praetor.yaml path.'
+    required: false
+  deep-mode:
+    description: 'Enable MCTSr deep verification (slower, more accurate).'
+    required: false
+    default: 'false'
+  output-sarif:
+    description: 'Output SARIF path.'
+    required: false
+    default: 'praetor.sarif'
+  upload-sarif:
+    description: 'Auto-upload SARIF to GitHub code-scanning.'
+    required: false
+    default: 'true'
+  anthropic-api-key:
+    description: 'Anthropic API key (alt: openai-api-key, google-api-key).'
+    required: false
+  openai-api-key:
+    required: false
+    description: 'OpenAI API key.'
+  google-api-key:
+    required: false
+    description: 'Google AI Studio API key (Gemini).'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Praetor (Docker)
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        GOOGLE_API_KEY: ${{ inputs.google-api-key }}
+      run: |
+        docker run --rm \
+          -v "${{ inputs.path }}:/workspace" \
+          -e ANTHROPIC_API_KEY -e OPENAI_API_KEY -e GOOGLE_API_KEY \
+          ghcr.io/yourorg/praetor:0.0.1 \
+          scan /workspace \
+            ${{ inputs.config && format('--config /workspace/{0}', inputs.config) || '' }} \
+            ${{ inputs.deep-mode == 'true' && '--deep-mode' || '' }} \
+            --output /workspace/${{ inputs.output-sarif }}
+
+    - name: Upload SARIF
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.output-sarif }}
+        category: praetor
